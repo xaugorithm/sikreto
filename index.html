@@ -111,6 +111,7 @@
 <header>
   <h1>SIKRETO</h1>
   <div class="sub" id="updated">Private — approved friends only</div>
+  <div class="sub" id="countdown" style="color:var(--gold)"></div>
   <div class="userbar hidden" id="userbar">
     <img id="user-avatar" class="hidden" width="28" height="28" alt="" referrerpolicy="no-referrer">
     <span id="user-name"></span>
@@ -972,6 +973,27 @@ window.addEventListener("resize", () => {
   gisResizeTimer = setTimeout(initGisButton, 250);
 });
 initAuth();
+
+/* Countdown to next hourly update (job runs at :05 every hour). */
+let countdownReloadArmed = false;
+function tickCountdown() {
+  const el = $("#countdown");
+  if (!el) return;
+  const now = new Date();
+  const next = new Date(now);
+  next.setMinutes(5, 0, 0);
+  if (next <= now) next.setHours(next.getHours() + 1);
+  const secs = Math.max(0, Math.floor((next - now) / 1000));
+  const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+  const ss = String(secs % 60).padStart(2, "0");
+  el.textContent = `Next update in ${mm}:${ss} (at ${String(next.getHours()).padStart(2,"0")}:05)`;
+  if (secs <= 1 && !countdownReloadArmed) {
+    countdownReloadArmed = true;
+    setTimeout(() => { countdownReloadArmed = false; if (authApproved) loadSikreto(); }, 60 * 1000);
+  }
+}
+setInterval(tickCountdown, 1000);
+tickCountdown();
 </script>
 </body>
 </html>
