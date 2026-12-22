@@ -10,7 +10,8 @@
   *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
   .hidden{display:none!important}
   header{padding:20px 16px 8px;text-align:center;position:relative}
-  .title-row{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+  .title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:1040px;margin:0 auto}
+  .title-left{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .title-date{color:var(--mut);font-size:15px}
   .title-sep{color:var(--mut);font-size:20px}
   .title-row .userbar{margin-top:0}
@@ -112,9 +113,10 @@
 <body>
 <header>
   <div class="title-row">
-    <h1>FX Scoring</h1>
-    <span class="title-date" id="today-date"></span>
-    <span class="title-sep hidden" id="title-sep">|</span>
+    <div class="title-left">
+      <h1>FX Scoring</h1>
+      <span class="title-date" id="today-date"></span>
+    </div>
     <div class="userbar hidden" id="userbar">
       <img id="user-avatar" class="hidden" width="28" height="28" alt="" referrerpolicy="no-referrer">
       <span id="user-name"></span>
@@ -158,6 +160,7 @@
           <h2>Pairs board</h2>
           <div class="board-counts" id="board-counts"></div>
         </div>
+        <div class="board-meta" id="board-meta" style="color:var(--mut);font-size:13px;margin-top:2px"></div>
         <div class="pairs-board" id="pairs-board"></div>
         <div class="board-legend"><span class="lg-buy">Green</span> = buy GAP ≥ +6 ·
           <span class="lg-sell">Red</span> = sell GAP ≤ −6 ·
@@ -864,6 +867,16 @@ function tickCountdown() {
   const mm = String(Math.floor(secs / 60)).padStart(2, "0");
   const ss = String(secs % 60).padStart(2, "0");
   el.textContent = `Next update in ${mm}:${ss} (at ${String(next.getHours()).padStart(2,"0")}:${String(next.getMinutes()).padStart(2,"0")})`;
+  const meta = $("#board-meta");
+  if (meta) {
+    const h = now.getUTCHours();
+    const sessions = [];
+    if (h >= 21 || h < 6) sessions.push("Sydney");
+    if (h >= 0 && h < 9) sessions.push("Tokyo");
+    if (h >= 8 && h < 17) sessions.push("London");
+    if (h >= 13 && h < 22) sessions.push("New York");
+    meta.textContent = `Session: ${sessions.length ? sessions.join(" · ") : "Off-hours"} · Next update in ${Math.ceil(secs/60)} min (${mm}:${ss})`;
+  }
   if (secs <= 1 && !countdownReloadArmed) {
     countdownReloadArmed = true;
     setTimeout(() => { countdownReloadArmed = false; if (authApproved) loadSikreto(); }, 60 * 1000);
