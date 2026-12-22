@@ -9,7 +9,7 @@
   :root{color-scheme:dark;--bg:#0b0e11;--card:#151a1f;--line:#262d34;--txt:#e8ecef;--mut:#8b96a1;--grn:#22c55e;--red:#ef4444;--gold:#d4af37}
   *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
   .hidden{display:none!important}
-  header{padding:20px 16px 8px;text-align:center;position:relative}
+  header{padding:14px 16px 10px;position:sticky;top:0;z-index:5;background:rgba(11,14,17,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
   .title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:1040px;margin:0 auto}
   .title-left{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .title-date{color:var(--mut);font-size:15px}
@@ -108,6 +108,18 @@
   .admin-actions{display:flex;gap:6px}
   .spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--gold);border-radius:50%;margin:18px auto;animation:sp 1s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .board-actions{display:flex;align-items:center;gap:12px}
+  #refresh-btn{padding:5px 12px;font-size:13px}
+  #refresh-btn:disabled{opacity:.55}
+  .score-bar{position:relative;width:110px;height:8px;background:#1d242c;border-radius:99px;overflow:hidden}
+  .score-bar::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--mut)}
+  .score-fill{position:absolute;top:0;bottom:0;border-radius:99px}
+  .score-fill.pos{left:50%;background:var(--grn)}
+  .score-fill.neg{right:50%;background:var(--red)}
+  .score-fill.conflict{left:calc(50% - 4px);width:8px;background:var(--gold)}
+  #chart-tip{position:absolute;pointer-events:none;background:rgba(11,14,17,.94);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.55;font-variant-numeric:tabular-nums;white-space:nowrap;z-index:3}
+  @media(max-width:640px){.score-bar{width:64px}h1{font-size:26px}}
 </style>
 </head>
 <body>
@@ -119,7 +131,7 @@
     <div class="userbar hidden" id="userbar">
       <img id="user-avatar" class="hidden" width="28" height="28" alt="" referrerpolicy="no-referrer">
       <span id="user-name"></span>
-      <button type="button" id="settings-btn" class="hidden">⚙ Settings</button>
+      <button type="button" id="settings-btn" class="hidden">Settings</button>
       <button type="button" class="auth-signout">Sign out</button>
     </div>
   </div>
@@ -156,7 +168,7 @@
       <section class="card full" id="board-card">
         <div class="board-head">
           <h2>Pairs board</h2>
-          <div class="board-counts" id="board-counts"></div>
+          <div class="board-actions"><div class="board-counts" id="board-counts"></div><button type="button" id="refresh-btn">Refresh</button></div>
         </div>
         <div class="board-meta" id="board-meta" style="color:var(--mut);font-size:13px;margin-top:2px"></div>
         <div class="pairs-board" id="pairs-board"></div>
@@ -173,7 +185,7 @@
           <label><input type="checkbox" id="ov-prev" checked> Prev D/W/M</label>
         </div>
         <div id="chart-info">Select a pair…</div>
-        <div id="chart-wrap"><canvas id="chart"></canvas></div>
+        <div id="chart-wrap"><canvas id="chart"></canvas><div id="chart-tip" class="hidden"></div></div>
       </section>
       <section class="card full"><h2>Currency strength</h2><div id="ccy"></div></section>
       <section class="card full hidden" id="admin-panel">
@@ -332,6 +344,7 @@ function renderBoard(d) {
   document.querySelectorAll("[data-board-pair]").forEach((b) =>
     b.addEventListener("click", () => selectPair(b.dataset.boardPair, true)));
 }
+let lastUpdatedHHMM = "";
 function renderData(d) {
   renderBoard(d);
   if (!chartPair) {
@@ -340,6 +353,8 @@ function renderData(d) {
     selectPair(firstSell ? firstSell.pair : "EURUSD", true);
   }
   const when = new Date(d.updatedAt);
+  if (Number.isFinite(when.getTime()))
+    lastUpdatedHHMM = when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   const upd = $("#updated");
   if (upd && Number.isFinite(when.getTime())) {
     upd.textContent = "Updated " +
@@ -352,17 +367,21 @@ function renderData(d) {
   }
   const ccys = (Array.isArray(d.currencies) ? d.currencies : []).slice(0, 16);
   $("#ccy").innerHTML = ccys.length
-    ? "<table><tr><th>Currency</th><th>D1</th><th>H4</th><th>H1</th><th>SCORE</th><th>ADV</th></tr>" +
+    ? "<table><tr><th>Currency</th><th>D1</th><th>H4</th><th>H1</th><th>SCORE</th><th></th><th>ADV</th></tr>" +
       ccys.map((c) => {
         const score = c && c.score === null ? "i"
           : Number.isFinite(Number(c && c.score)) ? String(Math.trunc(Number(c.score))) : "i";
         const adv = c && c.adv && Number.isFinite(Number(c.adv.score))
           ? String(Math.trunc(Number(c.adv.score))) : "—";
         const cls = Number(score) > 0 ? "pos" : Number(score) < 0 ? "neg" : "";
+        const sv = score === "i" ? null : Math.max(-6, Math.min(6, Number(score)));
+        const bar = sv === null
+          ? '<div class="score-bar"><span class="score-fill conflict"></span></div>'
+          : `<div class="score-bar"><span class="score-fill ${sv >= 0 ? "pos" : "neg"}" style="width:${Math.abs(sv) / 6 * 50}%"></span></div>`;
         return `<tr><td><b>${esc(cleanText(c && c.ccy, 8))}</b></td>` +
           `<td>${esc(cleanText(c && c.d1, 12))}</td><td>${esc(cleanText(c && c.h4, 12))}</td>` +
           `<td>${esc(cleanText(c && c.h1, 12))}</td>` +
-          `<td class="${cls}"><b>${esc(score)}</b></td><td>${esc(adv)}</td></tr>`;
+          `<td class="${cls}"><b>${esc(score)}</b></td><td>${bar}</td><td>${esc(adv)}</td></tr>`;
       }).join("") + "</table>"
     : '<div class="empty">No currency data yet.</div>';
 }
@@ -519,7 +538,9 @@ function renderChart() {
     : chartTf === "H4" ? resampleH4(d.hourly) : d.hourly;
   drawChart(bars.slice(chartTf === "D1" ? -120 : -180));
 }
-function drawChart(bars) {
+let lastBars = [], lastGeom = null;
+function drawChart(bars, crossIdx = -1) {
+  lastBars = bars;
   const canvas = $("#chart");
   if (!canvas) return;
   const dpr = window.devicePixelRatio || 1;
@@ -543,6 +564,7 @@ function drawChart(bars) {
   lo -= pad; hi += pad;
   const y = (v) => padT + (hi - v) / (hi - lo) * plotH;
   const step = plotW / bars.length;
+  lastGeom = { padL, padT, plotW, plotH, step };
   const bodyW = Math.max(1, Math.min(9, step * 0.65));
   /* grid + price axis */
   ctx.textAlign = "left";
@@ -587,6 +609,12 @@ function drawChart(bars) {
     ctx.fillStyle = def.color;
     ctx.fillText(def.label, padL + 4, yy - 3);
   }
+  if (crossIdx >= 0 && crossIdx < bars.length) {
+    const cx = padL + step * (crossIdx + 0.5);
+    ctx.strokeStyle = "rgba(232,236,239,.45)"; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + plotH); ctx.stroke();
+    ctx.setLineDash([]);
+  }
   /* last price */
   const lastPrice = chartDoc.price;
   if (lastPrice !== null && lastPrice >= lo && lastPrice <= hi) {
@@ -630,7 +658,7 @@ function startAdminListener() {
       const owner = isOwnerEmail(u.email);
       return `<div class="admin-row">
         ${photo ? `<img src="${esc(photo)}" alt="" width="34" height="34" referrerpolicy="no-referrer">` : ""}
-        <div class="admin-who"><b>${esc(cleanText(u.name, 200) || "—")}${owner ? " 👑" : ""}</b><span>${esc(cleanText(u.email, 200))}</span></div>
+        <div class="admin-who"><b>${esc(cleanText(u.name, 200) || "—")}${owner ? "" : ""}</b><span>${esc(cleanText(u.email, 200))}</span></div>
         <span class="status-chip ${status}">${status}</span>
         <span class="admin-actions">
           ${uid && !owner && status !== "approved" ? `<button type="button" class="primary" data-admin="approved" data-uid="${esc(uid)}" data-email="${esc(cleanText(u.email, 200))}">Approve</button>` : ""}
@@ -838,8 +866,40 @@ window.addEventListener("resize", () => {
 });
 initAuth();
 
-new MutationObserver(() => $("#title-sep").classList.toggle("hidden", $("#userbar").classList.contains("hidden")))
-  .observe($("#userbar"), { attributes: true, attributeFilter: ["class"] });
+$("#refresh-btn").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true; btn.textContent = "Refreshing…";
+  try { await loadSikreto(); } finally {
+    btn.disabled = false; btn.textContent = "Refresh";
+  }
+});
+(function initCrosshair() {
+  const canvas = $("#chart"), tip = $("#chart-tip");
+  if (!canvas || !tip) return;
+  const move = (clientX) => {
+    if (!lastBars.length || !lastGeom) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const idx = Math.max(0, Math.min(lastBars.length - 1,
+      Math.floor((x - lastGeom.padL) / lastGeom.step)));
+    drawChart(lastBars, idx);
+    const [ts, o, bh, bl, c] = lastBars[idx];
+    const when = new Date(ts * 1000).toLocaleString([], chartTf === "D1"
+      ? { month: "short", day: "numeric" }
+      : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const f = (v) => fmtPrice(chartPair || "", v);
+    tip.textContent = `${when}  O ${f(o)}  H ${f(bh)}  L ${f(bl)}  C ${f(c)}`;
+    tip.classList.remove("hidden");
+    const tipW = tip.offsetWidth;
+    tip.style.left = Math.max(4, Math.min(rect.width - tipW - 4, x + 12)) + "px";
+    tip.style.top = "8px";
+  };
+  const leave = () => { tip.classList.add("hidden"); if (lastBars.length) drawChart(lastBars); };
+  canvas.addEventListener("mousemove", (e) => move(e.clientX));
+  canvas.addEventListener("mouseleave", leave);
+  canvas.addEventListener("touchmove", (e) => { if (e.touches[0]) move(e.touches[0].clientX); }, { passive: true });
+  canvas.addEventListener("touchend", leave);
+})();
 $("#settings-btn").addEventListener("click", () => {
   const panel = $("#admin-panel");
   panel.classList.toggle("hidden");
@@ -865,7 +925,8 @@ function tickCountdown() {
     if (h >= 0 && h < 9) sessions.push("Tokyo");
     if (h >= 8 && h < 17) sessions.push("London");
     if (h >= 13 && h < 22) sessions.push("New York");
-    meta.textContent = `Session: ${sessions.length ? sessions.join(" · ") : "Off-hours"} · Next update in ${Math.ceil(secs/60)} min (${mm}:${ss})`;
+    meta.textContent = `Session: ${sessions.length ? sessions.join(" · ") : "Off-hours"} · Next update in ${Math.ceil(secs/60)} min (${mm}:${ss})` +
+      (lastUpdatedHHMM ? ` · Updated ${lastUpdatedHHMM}` : "");
   }
   if (secs <= 1 && !countdownReloadArmed) {
     countdownReloadArmed = true;
