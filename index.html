@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://www.gstatic.com https://accounts.google.com; style-src 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com https://www.gstatic.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://www.gstatic.com https://accounts.google.com; style-src 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com https://www.gstatic.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
 <title>Sikreto — private</title>
 <style>
   :root{color-scheme:dark;--bg:#0b0e11;--card:#151a1f;--line:#262d34;--txt:#e8ecef;--mut:#8b96a1;--grn:#22c55e;--red:#ef4444;--gold:#d4af37}
@@ -28,6 +28,24 @@
   .empty{color:var(--mut);padding:8px 0}
   .full{grid-column:1/-1}
   .pos{color:var(--grn)}.neg{color:var(--red)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .chip{padding:4px 10px;border-radius:999px;font-size:13px}
+  .chip.on{background:var(--gold);color:#0b0e11;border-color:var(--gold);font-weight:700}
+  .chip-group{color:var(--mut);font-size:12px;align-self:center;margin-right:2px}
+  .chart-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0}
+  .chart-tools .seg{display:flex;gap:0}
+  .chart-tools .seg button{border-radius:0}
+  .chart-tools .seg button:first-child{border-radius:10px 0 0 10px}
+  .chart-tools .seg button:last-child{border-radius:0 10px 10px 0}
+  .chart-tools .seg button.on{background:var(--gold);color:#0b0e11;border-color:var(--gold);font-weight:700}
+  .chart-tools label{font-size:13px;color:var(--mut);display:flex;gap:4px;align-items:center;cursor:pointer}
+  #chart-info{font-size:14px;margin:4px 0 8px;font-variant-numeric:tabular-nums}
+  #chart-info b{font-size:17px}
+  #chart-wrap{position:relative;width:100%}
+  #chart{display:block;width:100%;height:360px;background:#0e1216;border:1px solid var(--line);border-radius:10px}
+  @media(max-width:560px){#chart{height:280px}}
+  #chart-levels{color:var(--mut);font-size:12px;margin-top:8px;font-variant-numeric:tabular-nums;line-height:1.7}
+  tr[data-pair]{cursor:pointer}tr[data-pair]:hover td{background:#1a2129}
   footer{color:var(--mut);font-size:12px;text-align:center;padding:0 16px 28px}
   .gate{max-width:440px;margin:8vh auto 0;text-align:center}
   .gate p{color:var(--mut)}
@@ -94,6 +112,22 @@
     <div class="grid">
       <section class="card buy"><h2 id="buyTitle">BUY</h2><div id="buy"></div></section>
       <section class="card sell"><h2 id="sellTitle">SELL</h2><div id="sell"></div></section>
+      <section class="card full" id="chart-card">
+        <h2>Chart — Sikreto levels</h2>
+        <div id="chart-pairs"></div>
+        <div class="chart-tools">
+          <span class="seg" id="chart-tf">
+            <button type="button" data-tf="D1">D1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="H1" class="on">H1</button>
+          </span>
+          <label><input type="checkbox" id="ov-b1" checked> Box 1 (daily)</label>
+          <label><input type="checkbox" id="ov-b2" checked> Box 2 (weekly)</label>
+          <label><input type="checkbox" id="ov-b3" checked> Box 3 (monthly)</label>
+          <label><input type="checkbox" id="ov-prev" checked> Prev D/W/M</label>
+        </div>
+        <div id="chart-info">Select a pair…</div>
+        <div id="chart-wrap"><canvas id="chart"></canvas></div>
+        <div id="chart-levels"></div>
+      </section>
       <section class="card full"><h2>Currency strength</h2><div id="ccy"></div></section>
       <section class="card full hidden" id="admin-panel">
         <h2>Admin — friend approvals</h2>
@@ -184,7 +218,7 @@ function listHtml(rows) {
   const clean = (Array.isArray(rows) ? rows : []).map(cleanRow).filter(Boolean).slice(0, 12);
   if (!clean.length) return '<div class="empty">None</div>';
   return "<table><tr><th>Pair</th><th>GAP</th><th>Status</th></tr>" +
-    clean.map((r) => `<tr><td><b>${esc(r.pair)}</b></td>` +
+    clean.map((r) => `<tr data-pair="${esc(r.pair)}" title="Show chart"><td><b>${esc(r.pair)}</b></td>` +
       `<td class="gap">${r.gap > 0 ? "+" : ""}${r.gap}</td>` +
       `<td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td></tr>`).join("") +
     "</table>";
@@ -196,6 +230,12 @@ function renderData(d) {
   $("#sellTitle").textContent = `SELL (${sell.map(cleanRow).filter(Boolean).length})`;
   $("#buy").innerHTML = listHtml(buy);
   $("#sell").innerHTML = listHtml(sell);
+  document.querySelectorAll("tr[data-pair]").forEach((tr) =>
+    tr.addEventListener("click", () => selectPair(tr.dataset.pair, true)));
+  if (!chartPair) {
+    const firstSell = sell.map(cleanRow).filter(Boolean)[0];
+    selectPair(firstSell ? firstSell.pair : "EURUSD", true);
+  }
   const when = new Date(d.updatedAt);
   const upd = $("#updated");
   if (Number.isFinite(when.getTime())) {
@@ -235,14 +275,260 @@ async function loadSikreto() {
       $("#buy").innerHTML = $("#sell").innerHTML = '<div class="empty">None yet</div>';
       $("#buyTitle").textContent = "BUY (0)"; $("#sellTitle").textContent = "SELL (0)";
       $("#ccy").innerHTML = '<div class="empty">No currency data yet.</div>';
+      if (!chartPair) selectPair("EURUSD", true);
+      else loadChart(chartPair, true);
       return;
     }
     renderData(snap.data() || {});
+    if (chartPair) loadChart(chartPair, true);   // hourly refresh
   } catch (e) {
     $("#updated").textContent = "Could not load Sikreto data (" +
       (e.code || e.message || "error") + ").";
   }
 }
+
+/* ---------- Chart (approved only; data from sikretoCharts/{pair}) ---------- */
+const CHART_PAIRS = ["EURGBP","EURUSD","EURJPY","EURCAD","EURAUD","EURNZD",
+  "GBPUSD","GBPJPY","GBPCAD","GBPAUD","GBPNZD","USDJPY","USDCAD","AUDUSD",
+  "NZDUSD","CADJPY","AUDJPY","NZDJPY","AUDNZD","AUDCAD","NZDCAD"];
+const LEVEL_DEFS = [
+  { key: "b1Hi", label: "Box1 hi", group: "b1", color: "#d4af37" },
+  { key: "b1Lo", label: "Box1 lo", group: "b1", color: "#d4af37" },
+  { key: "b2Hi", label: "Box2 hi", group: "b2", color: "#38bdf8" },
+  { key: "b2Lo", label: "Box2 lo", group: "b2", color: "#38bdf8" },
+  { key: "b3Hi", label: "Box3 hi", group: "b3", color: "#a78bfa" },
+  { key: "b3Lo", label: "Box3 lo", group: "b3", color: "#a78bfa" },
+  { key: "pdH", label: "Prev day hi", group: "prev", color: "#8b96a1" },
+  { key: "pdL", label: "Prev day lo", group: "prev", color: "#8b96a1" },
+  { key: "pwH", label: "Prev week hi", group: "prev", color: "#8b96a1" },
+  { key: "pwL", label: "Prev week lo", group: "prev", color: "#8b96a1" },
+  { key: "pmH", label: "Prev month hi", group: "prev", color: "#8b96a1" },
+  { key: "pmL", label: "Prev month lo", group: "prev", color: "#8b96a1" },
+];
+let chartPair = null, chartTf = "H1", chartDoc = null;
+const chartCache = new Map();
+const chartOverlays = { b1: true, b2: true, b3: true, prev: true };
+
+const numOrNull = (v) => (v === null || v === undefined || !Number.isFinite(Number(v))
+  ? null : Number(v));
+function cleanCandles(rows, cap) {
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const r of rows.slice(-cap)) {
+    if (!Array.isArray(r) || r.length < 5) continue;
+    const [ts, o, h, l, c] = r.map(Number);
+    if (![ts, o, h, l, c].every(Number.isFinite) || ts <= 0 ||
+        o <= 0 || h <= 0 || l <= 0 || c <= 0 || h < l) continue;
+    out.push([ts, o, h, l, c]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+function cleanChartDoc(pair, d) {
+  if (!d || typeof d !== "object") return null;
+  const levels = {};
+  for (const def of LEVEL_DEFS) levels[def.key] = numOrNull(d.levels && d.levels[def.key]);
+  return {
+    pair,
+    price: numOrNull(d.price),
+    gap: d.gap === null || d.gap === undefined ? null
+      : Number.isFinite(Number(d.gap)) ? Math.trunc(Number(d.gap)) : null,
+    status: ["Near", "Far", "Between"].includes(d.status) ? d.status : null,
+    dist: numOrNull(d.dist),
+    baseScore: d.scores ? numOrNull(d.scores.base) : null,
+    quoteScore: d.scores ? numOrNull(d.scores.quote) : null,
+    levels,
+    daily: cleanCandles(d.daily, 150),
+    hourly: cleanCandles(d.hourly, 500),
+  };
+}
+/* H4 resampled client-side from hourly, UTC 4h buckets. */
+function resampleH4(hourly) {
+  const buckets = new Map();
+  for (const [ts, o, h, l, c] of hourly) {
+    const key = Math.floor(ts / 14400) * 14400;
+    const b = buckets.get(key);
+    if (!b) buckets.set(key, [key, o, h, l, c]);
+    else { b[2] = Math.max(b[2], h); b[3] = Math.min(b[3], l); b[4] = c; }
+  }
+  return [...buckets.values()].sort((a, b) => a[0] - b[0]);
+}
+function fmtPrice(pair, v) {
+  if (!Number.isFinite(v)) return "—";
+  return v.toFixed(pair.endsWith("JPY") ? 3 : 5);
+}
+function buildPairChips() {
+  const wrap = $("#chart-pairs");
+  if (!wrap || wrap.childElementCount) return;
+  let html = "", lastBase = "";
+  for (const pair of CHART_PAIRS) {
+    if (pair.slice(0, 3) !== lastBase) {
+      lastBase = pair.slice(0, 3);
+      html += `</div><div class="chips"><span class="chip-group">${esc(lastBase)}</span>`;
+    }
+    html += `<button type="button" class="chip" data-chart-pair="${esc(pair)}">${esc(pair)}</button>`;
+  }
+  wrap.innerHTML = html.replace(/^<\/div>/, "") + "</div>";
+  wrap.querySelectorAll("[data-chart-pair]").forEach((b) =>
+    b.addEventListener("click", () => selectPair(b.dataset.chartPair, true)));
+}
+function markPairChips() {
+  document.querySelectorAll("[data-chart-pair]").forEach((b) =>
+    b.classList.toggle("on", b.dataset.chartPair === chartPair));
+}
+function selectPair(pair, scroll) {
+  if (!CHART_PAIRS.includes(pair)) return;
+  chartPair = pair;
+  buildPairChips(); markPairChips();
+  loadChart(pair, false);
+  if (scroll) $("#chart-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+async function loadChart(pair, force) {
+  if (!fb || !authApproved || pair !== chartPair) return;
+  if (!force && chartCache.has(pair)) {
+    chartDoc = chartCache.get(pair); renderChart(); return;
+  }
+  $("#chart-info").textContent = `Loading ${pair} chart…`;
+  try {
+    let raw = null;
+    const snap = await fb.getDoc(fb.doc(fb.db, "sikretoCharts", pair));
+    if (snap.exists()) raw = snap.data();
+    else if (["localhost", "127.0.0.1"].includes(location.hostname)) {
+      /* Local testing only: charts.json is never committed/deployed. */
+      const all = await (await fetch("charts.json")).json().catch(() => null);
+      raw = all && all[pair];
+    }
+    if (!authApproved || pair !== chartPair) return;   // revoked/switched
+    if (!raw) {
+      chartDoc = null;
+      $("#chart-info").textContent =
+        `${pair} — chart data pending first hourly update.`;
+      $("#chart-levels").textContent = "";
+      drawChart([]);
+      return;
+    }
+    chartDoc = cleanChartDoc(pair, raw);
+    chartCache.set(pair, chartDoc);
+    renderChart();
+  } catch (e) {
+    if (pair !== chartPair) return;
+    $("#chart-info").textContent = `Could not load ${pair} chart (` +
+      (e.code || e.message || "error") + ").";
+  }
+}
+function renderChart() {
+  if (!chartDoc) return;
+  const d = chartDoc;
+  const gapTxt = d.gap === null ? "i (conflict)" : (d.gap > 0 ? "+" : "") + d.gap;
+  const scoreTxt = (v) => (v === null ? "i" : String(Math.trunc(v)));
+  $("#chart-info").innerHTML =
+    `<b>${esc(d.pair)}</b> ${esc(fmtPrice(d.pair, d.price))}` +
+    ` · GAP <b class="${d.gap > 0 ? "pos" : d.gap < 0 ? "neg" : ""}">${esc(gapTxt)}</b>` +
+    (d.status ? ` · <span class="pill ${esc(d.status)}">${esc(d.status)}</span>` : "") +
+    ` · ${esc(d.pair.slice(0, 3))} SCORE ${esc(scoreTxt(d.baseScore))}` +
+    ` / ${esc(d.pair.slice(3))} SCORE ${esc(scoreTxt(d.quoteScore))}`;
+  $("#chart-levels").innerHTML = LEVEL_DEFS
+    .filter((def) => chartOverlays[def.group] && d.levels[def.key] !== null)
+    .map((def) => `<span style="color:${def.color}">—</span> ${esc(def.label)} ` +
+      esc(fmtPrice(d.pair, d.levels[def.key])))
+    .join(" &nbsp;·&nbsp; ");
+  const bars = chartTf === "D1" ? d.daily
+    : chartTf === "H4" ? resampleH4(d.hourly) : d.hourly;
+  drawChart(bars.slice(chartTf === "D1" ? -120 : -180));
+}
+function drawChart(bars) {
+  const canvas = $("#chart");
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = "11px system-ui, sans-serif";
+  if (!bars.length) {
+    ctx.fillStyle = "#8b96a1"; ctx.textAlign = "center";
+    ctx.fillText("No chart data yet", w / 2, h / 2);
+    return;
+  }
+  const padR = 64, padB = 22, padT = 10, padL = 6;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  let lo = Math.min(...bars.map((b) => b[3]));
+  let hi = Math.max(...bars.map((b) => b[2]));
+  const pad = (hi - lo) * 0.08 || hi * 0.001;
+  lo -= pad; hi += pad;
+  const y = (v) => padT + (hi - v) / (hi - lo) * plotH;
+  const step = plotW / bars.length;
+  const bodyW = Math.max(1, Math.min(9, step * 0.65));
+  /* grid + price axis */
+  ctx.textAlign = "left";
+  for (let i = 0; i <= 4; i++) {
+    const v = lo + (hi - lo) * i / 4, yy = y(v);
+    ctx.strokeStyle = "#1e262e"; ctx.beginPath();
+    ctx.moveTo(padL, yy); ctx.lineTo(padL + plotW, yy); ctx.stroke();
+    ctx.fillStyle = "#8b96a1";
+    ctx.fillText(fmtPrice(chartPair || "", v), padL + plotW + 6, yy + 3);
+  }
+  /* date axis */
+  ctx.textAlign = "center"; ctx.fillStyle = "#8b96a1";
+  const dateFmt = chartTf === "D1"
+    ? { month: "short", day: "numeric" }
+    : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" };
+  for (let i = 0; i < bars.length; i += Math.ceil(bars.length / 4)) {
+    const x = padL + step * (i + 0.5);
+    ctx.fillText(new Date(bars[i][0] * 1000).toLocaleString([], dateFmt), x, h - 6);
+  }
+  /* candles */
+  bars.forEach(([ts, o, bh, bl, c], i) => {
+    const x = padL + step * (i + 0.5);
+    const up = c >= o;
+    ctx.strokeStyle = ctx.fillStyle = up ? "#22c55e" : "#ef4444";
+    ctx.beginPath(); ctx.moveTo(x, y(bh)); ctx.lineTo(x, y(bl)); ctx.stroke();
+    const top = y(Math.max(o, c)), bot = y(Math.min(o, c));
+    ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1, bot - top));
+  });
+  if (!chartDoc) return;
+  /* Sikreto level overlays (only those inside the visible price range;
+     all values are listed under the chart regardless) */
+  ctx.textAlign = "left";
+  for (const def of LEVEL_DEFS) {
+    if (!chartOverlays[def.group]) continue;
+    const v = chartDoc.levels[def.key];
+    if (v === null || v < lo || v > hi) continue;
+    const yy = y(v);
+    ctx.strokeStyle = def.color; ctx.globalAlpha = 0.85;
+    ctx.setLineDash(def.group === "prev" ? [4, 4] : []);
+    ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + plotW, yy); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.fillStyle = def.color;
+    ctx.fillText(def.label, padL + 4, yy - 3);
+  }
+  /* last price */
+  if (chartDoc.price !== null && chartDoc.price >= lo && chartDoc.price <= hi) {
+    const yy = y(chartDoc.price);
+    ctx.strokeStyle = "#d4af37"; ctx.setLineDash([2, 3]);
+    ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + plotW, yy); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+$("#chart-tf").querySelectorAll("[data-tf]").forEach((b) =>
+  b.addEventListener("click", () => {
+    chartTf = b.dataset.tf;
+    $("#chart-tf").querySelectorAll("[data-tf]").forEach((x) =>
+      x.classList.toggle("on", x === b));
+    renderChart();
+  }));
+for (const group of ["b1", "b2", "b3", "prev"]) {
+  $("#ov-" + group).addEventListener("change", (e) => {
+    chartOverlays[group] = e.target.checked;
+    renderChart();
+  });
+}
+let chartResizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(chartResizeTimer);
+  chartResizeTimer = setTimeout(renderChart, 150);
+});
 
 /* ---------- Admin (owner only) ---------- */
 function startAdminListener() {
@@ -298,6 +584,7 @@ function enterApproved() {
     $(id).classList.add("hidden");
   $("#app").classList.remove("hidden");
   renderUserChip();
+  buildPairChips(); markPairChips();
   const owner = gateState(authUser, authProfile) === "owner";
   $("#admin-panel").classList.toggle("hidden", !owner);
   if (owner) startAdminListener();
@@ -312,6 +599,10 @@ function leaveApproved(state) {
   $("#admin-panel").classList.add("hidden");
   $("#admin-users").innerHTML = "";           // no user list left in DOM
   $("#buy").innerHTML = $("#sell").innerHTML = $("#ccy").innerHTML = "";
+  chartPair = null; chartDoc = null; chartCache.clear();
+  $("#chart-info").textContent = "Select a pair…";
+  $("#chart-levels").textContent = "";
+  markPairChips(); drawChart([]);
   $("#updated").textContent = "Private — approved friends only";
   if (state === "waiting" || state === "rejected") {
     const who = `${authUser?.displayName || ""} ${authUser?.email ? "(" + authUser.email + ")" : ""}`.trim();
