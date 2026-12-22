@@ -974,19 +974,19 @@ window.addEventListener("resize", () => {
 });
 initAuth();
 
-/* Countdown to next hourly update (job runs at :05 every hour). */
+/* Countdown to next hourly update (job runs at :00 every hour). */
 let countdownReloadArmed = false;
 function tickCountdown() {
   const el = $("#countdown");
   if (!el) return;
   const now = new Date();
   const next = new Date(now);
-  next.setMinutes(5, 0, 0);
+  next.setMinutes(0, 0, 0);
   if (next <= now) next.setHours(next.getHours() + 1);
   const secs = Math.max(0, Math.floor((next - now) / 1000));
   const mm = String(Math.floor(secs / 60)).padStart(2, "0");
   const ss = String(secs % 60).padStart(2, "0");
-  el.textContent = `Next update in ${mm}:${ss} (at ${String(next.getHours()).padStart(2,"0")}:05)`;
+  el.textContent = `Next update in ${mm}:${ss} (at ${String(next.getHours()).padStart(2,"0")}:00)`;
   if (secs <= 1 && !countdownReloadArmed) {
     countdownReloadArmed = true;
     setTimeout(() => { countdownReloadArmed = false; if (authApproved) loadSikreto(); }, 60 * 1000);
