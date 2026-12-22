@@ -115,7 +115,6 @@
   <div class="title-row">
     <div class="title-left">
       <h1>FX Scoring</h1>
-      <span class="title-date" id="today-date"></span>
     </div>
     <div class="userbar hidden" id="userbar">
       <img id="user-avatar" class="hidden" width="28" height="28" alt="" referrerpolicy="no-referrer">
@@ -123,8 +122,6 @@
       <button type="button" class="auth-signout">Sign out</button>
     </div>
   </div>
-  <div class="sub" id="updated">Private — approved friends only</div>
-  <div class="sub" id="countdown" style="color:var(--gold)"></div>
 </header>
 
 <main>
@@ -307,8 +304,7 @@ function buildBoardRows(d) {
     if (!status && chartCache.has(pair)) status = chartCache.get(pair).status;
     return { pair, gap, status };
   });
-  rows.sort((a, b) => (a.gap === null) - (b.gap === null)
-    || (b.gap ?? 0) - (a.gap ?? 0) || a.pair.localeCompare(b.pair));
+  rows.sort((a, b) => a.pair.localeCompare(b.pair));
   return rows;
 }
 function markBoardSelection() {
@@ -349,7 +345,7 @@ function renderData(d) {
   }
   const when = new Date(d.updatedAt);
   const upd = $("#updated");
-  if (Number.isFinite(when.getTime())) {
+  if (upd && Number.isFinite(when.getTime())) {
     upd.textContent = "Updated " +
       when.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
     if (Date.now() - when.getTime() > 65 * 60 * 1000) {
@@ -357,8 +353,6 @@ function renderData(d) {
       badge.className = "stale"; badge.textContent = "STALE";
       upd.appendChild(badge);
     }
-  } else {
-    upd.textContent = "Updated time unknown";
   }
   const ccys = (Array.isArray(d.currencies) ? d.currencies : []).slice(0, 16);
   $("#ccy").innerHTML = ccys.length
@@ -382,7 +376,7 @@ async function loadSikreto() {
     const snap = await fb.getDoc(fb.doc(fb.db, "sikreto", "latest"));
     if (!authApproved) return;               // revoked while loading
     if (!snap.exists()) {
-      $("#updated").textContent = "No data yet — first 30-minute update pending";
+      ($("#updated")||{}).textContent = "No data yet — first 30-minute update pending";
       $("#pairs-board").innerHTML = '<div class="empty">None yet</div>';
       $("#board-counts").textContent = "";
       $("#ccy").innerHTML = '<div class="empty">No currency data yet.</div>';
@@ -393,7 +387,7 @@ async function loadSikreto() {
     renderData(snap.data() || {});
     if (chartPair) loadChart(chartPair, true);   // 30-minute refresh
   } catch (e) {
-    $("#updated").textContent = "Could not load Sikreto data (" +
+    ($("#updated")||{}).textContent = "Could not load Sikreto data (" +
       (e.code || e.message || "error") + ").";
   }
 }
@@ -702,7 +696,7 @@ function leaveApproved(state) {
   $("#chart-info").textContent = "Select a pair…";
   $("#chart-levels").textContent = "";
   drawChart([]);
-  $("#updated").textContent = "Private — approved friends only";
+  ($("#updated")||{}).textContent = "Private — approved friends only";
   if (state === "waiting" || state === "rejected") {
     const who = `${authUser?.displayName || ""} ${authUser?.email ? "(" + authUser.email + ")" : ""}`.trim();
     $("#auth-" + state + "-who").textContent = who;
@@ -851,14 +845,12 @@ window.addEventListener("resize", () => {
 });
 initAuth();
 
-$("#today-date").textContent = new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 new MutationObserver(() => $("#title-sep").classList.toggle("hidden", $("#userbar").classList.contains("hidden")))
   .observe($("#userbar"), { attributes: true, attributeFilter: ["class"] });
 /* Countdown to next 30-minute update (job runs at :00/:30). */
 let countdownReloadArmed = false;
 function tickCountdown() {
   const el = $("#countdown");
-  if (!el) return;
   const now = new Date();
   const next = new Date(now);
   next.setSeconds(0, 0);
@@ -866,7 +858,7 @@ function tickCountdown() {
   const secs = Math.max(0, Math.floor((next - now) / 1000));
   const mm = String(Math.floor(secs / 60)).padStart(2, "0");
   const ss = String(secs % 60).padStart(2, "0");
-  el.textContent = `Next update in ${mm}:${ss} (at ${String(next.getHours()).padStart(2,"0")}:${String(next.getMinutes()).padStart(2,"0")})`;
+  if (el) el.textContent = `Next update in ${mm}:${ss}`;
   const meta = $("#board-meta");
   if (meta) {
     const h = now.getUTCHours();
