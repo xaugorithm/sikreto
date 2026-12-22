@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://www.gstatic.com https://accounts.google.com; style-src 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com https://www.gstatic.com https://*.workers.dev; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://www.gstatic.com https://accounts.google.com; style-src 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com https://www.gstatic.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
 <title>FX Scoring — private</title>
 <style>
   :root{color-scheme:dark;--bg:#0b0e11;--card:#151a1f;--line:#262d34;--txt:#e8ecef;--mut:#8b96a1;--grn:#22c55e;--red:#ef4444;--gold:#d4af37}
@@ -167,7 +167,7 @@
         <h2>Chart — FX Scoring levels</h2>
         <div class="chart-tools">
           <span class="seg" id="chart-tf">
-            <button type="button" data-tf="H1" class="on">H1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="D1">D1</button>
+            <button type="button" data-tf="M15" class="on">M15</button><button type="button" data-tf="H1">H1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="D1">D1</button>
           </span>
           <label><input type="checkbox" id="ov-b1" checked> Box 1 (daily)</label>
           <label><input type="checkbox" id="ov-b2" checked> Box 2 (weekly)</label>
@@ -187,7 +187,7 @@
     </div>
   </div>
 </main>
-<footer>Pairs listed at |GAP| ≥ 6 · Near ≤ 0.50×ATR · Far ≥ 1.50×ATR · FX Scoring list + chart update hourly · No TradingView paid plan needed.</footer>
+<footer>Pairs listed at |GAP| ≥ 6 · Near ≤ 0.50×ATR · Far ≥ 1.50×ATR · FX Scoring list + chart update every 30 minutes · No TradingView paid plan needed.</footer>
 
 <script>
 "use strict";
@@ -208,13 +208,6 @@ const FIREBASE_SDK = "12.6.0";
    Firebase authDomain iframe/redirect handler. The deployed origin must be
    in the OAuth client's Authorized JavaScript origins (Google Cloud). */
 const GOOGLE_CLIENT_ID = "478440936248-6o60nlk2hn93jrd248or8vilifl6nr2l.apps.googleusercontent.com";
-/* Live-candles Worker (worker/ in the private repo). REPLACE the
-   placeholder subdomain with the real one printed by `wrangler deploy`,
-   e.g. "https://sikreto-live.<your-subdomain>.workers.dev". While the
-   placeholder is present, M1/M5/M15 show "live feed pending deploy"
-   and H1/H4/D1 (hourly Firestore data) keep working. */
-const WORKER_URL = "https://sikreto-live.WORKERS_SUBDOMAIN_PLACEHOLDER.workers.dev";
-
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
   (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -356,7 +349,7 @@ function renderData(d) {
   if (Number.isFinite(when.getTime())) {
     upd.textContent = "Updated " +
       when.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-    if (Date.now() - when.getTime() > 90 * 60 * 1000) {
+    if (Date.now() - when.getTime() > 65 * 60 * 1000) {
       const badge = document.createElement("span");
       badge.className = "stale"; badge.textContent = "STALE";
       upd.appendChild(badge);
@@ -386,7 +379,7 @@ async function loadSikreto() {
     const snap = await fb.getDoc(fb.doc(fb.db, "sikreto", "latest"));
     if (!authApproved) return;               // revoked while loading
     if (!snap.exists()) {
-      $("#updated").textContent = "No data yet — first hourly update pending";
+      $("#updated").textContent = "No data yet — first 30-minute update pending";
       $("#pairs-board").innerHTML = '<div class="empty">None yet</div>';
       $("#board-counts").textContent = "";
       $("#ccy").innerHTML = '<div class="empty">No currency data yet.</div>';
@@ -395,7 +388,7 @@ async function loadSikreto() {
       return;
     }
     renderData(snap.data() || {});
-    if (chartPair) loadChart(chartPair, true);   // hourly refresh
+    if (chartPair) loadChart(chartPair, true);   // 30-minute refresh
   } catch (e) {
     $("#updated").textContent = "Could not load Sikreto data (" +
       (e.code || e.message || "error") + ").";
@@ -420,14 +413,8 @@ const LEVEL_DEFS = [
   { key: "pmH", label: "Prev month hi", group: "prev", color: "#8b96a1" },
   { key: "pmL", label: "Prev month lo", group: "prev", color: "#8b96a1" },
 ];
-let chartPair = null, chartTf = "H1", chartDoc = null;
+let chartPair = null, chartTf = "M15", chartDoc = null;
 const chartCache = new Map();
-/* Live M1/M5/M15 via the Worker; H1/H4/D1 stay hourly Firestore data. */
-const LIVE_TFS = { M1: "1m", M5: "5m", M15: "15m" };
-const isLiveTf = () => Object.prototype.hasOwnProperty.call(LIVE_TFS, chartTf);
-const workerConfigured = () => !WORKER_URL.includes("WORKERS_SUBDOMAIN_PLACEHOLDER");
-let liveCandles = [], livePair = null, liveTf = null, livePrice = null;
-let liveUpdatedAt = null, liveTimer = null, liveSeq = 0, liveError = "";
 const chartOverlays = { b1: true, b2: true, b3: true, prev: true };
 
 const numOrNull = (v) => (v === null || v === undefined || !Number.isFinite(Number(v))
@@ -461,6 +448,7 @@ function cleanChartDoc(pair, d) {
     levels,
     daily: cleanCandles(d.daily, 150),
     hourly: cleanCandles(d.hourly, 500),
+    m15: cleanCandles(d.m15, 500),
   };
 }
 /* H4 resampled client-side from hourly, UTC 4h buckets. */
@@ -474,111 +462,15 @@ function resampleH4(hourly) {
   }
   return [...buckets.values()].sort((a, b) => a[0] - b[0]);
 }
-/* Wilder ATR14 from daily candles — fallback until chart docs carry atr. */
-function deriveAtr(daily, n = 14) {
-  if (!Array.isArray(daily) || daily.length < n + 1) return null;
-  const trs = [];
-  for (let i = 1; i < daily.length; i++) {
-    const [, , h, l] = daily[i], pc = daily[i - 1][4];
-    trs.push(Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc)));
-  }
-  let a = trs.slice(0, n).reduce((s, v) => s + v, 0) / n;
-  for (const tr of trs.slice(n)) a = (a * (n - 1) + tr) / n;
-  return a > 0 ? a : null;
-}
-/* Recompute Near/Far/Between at the live price, mirroring pair_status()
-   in compute.py: nearest level on the GAP-direction side, in daily ATR
-   units; a level touched by today's range counts when within Near. */
-function liveStatus(d, price) {
-  if (!d || d.gap === null || !Number.isFinite(price)) return null;
-  const atr = d.atr || deriveAtr(d.daily);
-  if (!atr) return null;
-  const dirn = d.gap >= 0 ? 1 : -1;
-  const today = d.daily.length ? d.daily[d.daily.length - 1] : null;
-  const todayH = Math.max(today ? today[2] : price, price);
-  const todayL = Math.min(today ? today[3] : price, price);
-  let best = null;
-  for (const def of LEVEL_DEFS) {
-    const lv = d.levels[def.key];
-    if (lv === null) continue;
-    const dd = Math.abs(price - lv) / atr;
-    const onside = dirn === 1 ? lv <= price : lv >= price;
-    let dist = null;
-    if (onside) dist = dd;
-    else if (todayH >= lv && todayL <= lv && dd <= 0.5) dist = dd;
-    if (dist !== null) best = best === null ? dist : Math.min(best, dist);
-  }
-  if (best === null) return { status: "Between", dist: null };
-  return {
-    status: best <= 0.5 ? "Near" : best >= 1.5 ? "Far" : "Between",
-    dist: Math.round(best * 1000) / 1000,
-  };
-}
-function stopLivePolling() {
-  clearInterval(liveTimer); liveTimer = null; liveSeq++;
-}
-function clearLive() {
-  stopLivePolling();
-  liveCandles = []; livePair = null; liveTf = null;
-  livePrice = null; liveUpdatedAt = null; liveError = "";
-  const el = $("#chart-live");
-  if (el) { el.textContent = ""; el.classList.add("hidden"); }
-}
-async function fetchLive() {
-  if (!authApproved || !authUser || !isLiveTf() || !chartPair) return;
-  if (!workerConfigured()) { renderChart(); return; }
-  const pair = chartPair, tf = chartTf, seq = ++liveSeq;
-  try {
-    const token = await authUser.getIdToken();
-    const res = await fetch(
-      `${WORKER_URL}/candles?pair=${encodeURIComponent(pair)}` +
-      `&interval=${encodeURIComponent(LIVE_TFS[tf])}`,
-      { headers: { Authorization: "Bearer " + token } });
-    if (!res.ok) throw new Error("live feed " + res.status);
-    const data = await res.json();
-    if (seq !== liveSeq || !authApproved || pair !== chartPair || tf !== chartTf)
-      return;                       // switched/revoked while fetching
-    if (!data || data.pair !== pair || data.interval !== LIVE_TFS[tf])
-      throw new Error("live feed mismatch");
-    liveCandles = cleanCandles(data.candles, 600);
-    livePrice = numOrNull(data.price) ??
-      (liveCandles.length ? liveCandles[liveCandles.length - 1][4] : null);
-    livePair = pair; liveTf = tf; liveError = "";
-    const when = new Date(data.updatedAt);
-    liveUpdatedAt = Number.isFinite(when.getTime()) ? when : new Date();
-  } catch (e) {
-    if (seq !== liveSeq || pair !== chartPair || tf !== chartTf) return;
-    liveError = "live feed unavailable — showing hourly levels";
-  }
-  renderChart();
-}
-/* (Re)start 60s polling for the current pair/live timeframe. Fetches
-   immediately; pauses while the tab is hidden. */
-function syncLivePolling() {
-  stopLivePolling();
-  if (!authApproved || !isLiveTf() || !chartPair) {
-    if (!chartDoc || chartDoc.pair === chartPair) renderChart();
-    return;
-  }
-  fetchLive();
-  liveTimer = setInterval(() => {
-    if (document.visibilityState === "visible") fetchLive();
-  }, 60 * 1000);
-}
 function fmtPrice(pair, v) {
   if (!Number.isFinite(v)) return "—";
   return v.toFixed(pair.endsWith("JPY") ? 3 : 5);
 }
 function selectPair(pair, scroll) {
   if (!CHART_PAIRS.includes(pair)) return;
-  if (pair !== chartPair) {          // stale live candles never carry over
-    liveCandles = []; livePair = null; livePrice = null;
-    liveUpdatedAt = null; liveError = "";
-  }
   chartPair = pair;
   markBoardSelection();
   loadChart(pair, false);
-  syncLivePolling();                 // immediate live fetch on pair change
   if (scroll) $("#chart-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 async function loadChart(pair, force) {
@@ -600,7 +492,7 @@ async function loadChart(pair, force) {
     if (!raw) {
       chartDoc = null;
       $("#chart-info").textContent =
-        `${pair} — chart data pending first hourly update.`;
+        `${pair} — chart data pending first 30-minute update.`;
       $("#chart-levels").textContent = "";
       drawChart([]);
       return;
@@ -615,30 +507,11 @@ async function loadChart(pair, force) {
   }
 }
 function renderChart() {
-  const liveEl = $("#chart-live");
-  if (liveEl) {
-    if (!isLiveTf()) { liveEl.textContent = ""; liveEl.classList.add("hidden"); }
-    else {
-      liveEl.classList.remove("hidden");
-      liveEl.textContent = !workerConfigured()
-        ? "Live feed pending deploy"
-        : liveError ? liveError
-        : liveUpdatedAt
-          ? "● Live · updated " + liveUpdatedAt.toLocaleTimeString([],
-              { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-          : "● Live · loading…";
-    }
-  }
-  if (!chartDoc) {
-    if (isLiveTf() && livePair === chartPair && liveTf === chartTf)
-      drawChart(liveCandles.slice(-180));
-    return;
-  }
+  if (!chartDoc) return;
   const d = chartDoc;
-  const live = isLiveTf() && livePair === d.pair && liveTf === chartTf &&
-    livePrice !== null;
-  const price = live ? livePrice : d.price;
-  const status = live ? (liveStatus(d, price)?.status ?? d.status) : d.status;
+  const price = d.price;
+  const status = d.status;
+  const m15Missing = chartTf === "M15" && !d.m15.length;
   const gapTxt = d.gap === null ? "i (conflict)" : (d.gap > 0 ? "+" : "") + d.gap;
   const scoreTxt = (v) => (v === null ? "i" : String(Math.trunc(v)));
   $("#chart-info").innerHTML =
@@ -646,14 +519,14 @@ function renderChart() {
     ` · GAP <b class="${d.gap > 0 ? "pos" : d.gap < 0 ? "neg" : ""}">${esc(gapTxt)}</b>` +
     (status ? ` · <span class="pill ${esc(status)}">${esc(status)}</span>` : "") +
     ` · ${esc(d.pair.slice(0, 3))} SCORE ${esc(scoreTxt(d.baseScore))}` +
-    ` / ${esc(d.pair.slice(3))} SCORE ${esc(scoreTxt(d.quoteScore))}`;
+    ` / ${esc(d.pair.slice(3))} SCORE ${esc(scoreTxt(d.quoteScore))}` +
+    (m15Missing ? " · M15 data pending next 30-minute update" : "");
   $("#chart-levels").innerHTML = LEVEL_DEFS
     .filter((def) => chartOverlays[def.group] && d.levels[def.key] !== null)
     .map((def) => `<span style="color:${def.color}">—</span> ${esc(def.label)} ` +
       esc(fmtPrice(d.pair, d.levels[def.key])))
     .join(" &nbsp;·&nbsp; ");
-  const bars = isLiveTf()
-    ? (livePair === d.pair && liveTf === chartTf ? liveCandles : [])
+  const bars = chartTf === "M15" ? d.m15
     : chartTf === "D1" ? d.daily
     : chartTf === "H4" ? resampleH4(d.hourly) : d.hourly;
   drawChart(bars.slice(chartTf === "D1" ? -120 : -180));
@@ -726,9 +599,8 @@ function drawChart(bars) {
     ctx.fillStyle = def.color;
     ctx.fillText(def.label, padL + 4, yy - 3);
   }
-  /* last price (live price on M1/M5/M15 when available) */
-  const lastPrice = isLiveTf() && livePair === chartDoc.pair &&
-      liveTf === chartTf && livePrice !== null ? livePrice : chartDoc.price;
+  /* last price */
+  const lastPrice = chartDoc.price;
   if (lastPrice !== null && lastPrice >= lo && lastPrice <= hi) {
     const yy = y(lastPrice);
     ctx.strokeStyle = "#d4af37"; ctx.setLineDash([2, 3]);
@@ -741,7 +613,7 @@ $("#chart-tf").querySelectorAll("[data-tf]").forEach((b) =>
     chartTf = b.dataset.tf;
     $("#chart-tf").querySelectorAll("[data-tf]").forEach((x) =>
       x.classList.toggle("on", x === b));
-    syncLivePolling();               // starts/stops 60s live polling
+    renderChart();
   }));
 for (const group of ["b1", "b2", "b3", "prev"]) {
   $("#ov-" + group).addEventListener("change", (e) => {
@@ -749,9 +621,6 @@ for (const group of ["b1", "b2", "b3", "prev"]) {
     renderChart();
   });
 }
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && liveTimer) fetchLive();
-});
 let chartResizeTimer = null;
 window.addEventListener("resize", () => {
   clearTimeout(chartResizeTimer);
@@ -826,7 +695,6 @@ function leaveApproved(state) {
   $("#admin-panel").classList.add("hidden");
   $("#admin-users").innerHTML = "";           // no user list left in DOM
   $("#pairs-board").innerHTML = $("#board-counts").innerHTML = $("#ccy").innerHTML = "";
-  clearLive();                       // stop polling, drop live candles
   chartPair = null; chartDoc = null; chartCache.clear();
   $("#chart-info").textContent = "Select a pair…";
   $("#chart-levels").textContent = "";
@@ -983,19 +851,19 @@ initAuth();
 $("#today-date").textContent = new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 new MutationObserver(() => $("#title-sep").classList.toggle("hidden", $("#userbar").classList.contains("hidden")))
   .observe($("#userbar"), { attributes: true, attributeFilter: ["class"] });
-/* Countdown to next hourly update (job runs at :00 every hour). */
+/* Countdown to next 30-minute update (job runs at :00/:30). */
 let countdownReloadArmed = false;
 function tickCountdown() {
   const el = $("#countdown");
   if (!el) return;
   const now = new Date();
   const next = new Date(now);
-  next.setMinutes(0, 0, 0);
-  if (next <= now) next.setHours(next.getHours() + 1);
+  next.setSeconds(0, 0);
+  next.setMinutes(now.getMinutes() + (30 - now.getMinutes() % 30));
   const secs = Math.max(0, Math.floor((next - now) / 1000));
   const mm = String(Math.floor(secs / 60)).padStart(2, "0");
   const ss = String(secs % 60).padStart(2, "0");
-  el.textContent = `Next update in ${mm}:${ss} (at ${String(next.getHours()).padStart(2,"0")}:00)`;
+  el.textContent = `Next update in ${mm}:${ss} (at ${String(next.getHours()).padStart(2,"0")}:${String(next.getMinutes()).padStart(2,"0")})`;
   if (secs <= 1 && !countdownReloadArmed) {
     countdownReloadArmed = true;
     setTimeout(() => { countdownReloadArmed = false; if (authApproved) loadSikreto(); }, 60 * 1000);
