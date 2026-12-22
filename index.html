@@ -4,12 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://www.gstatic.com https://accounts.google.com; style-src 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com https://www.gstatic.com https://*.workers.dev; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
-<title>Sikreto — private</title>
+<title>FX Scoring — private</title>
 <style>
   :root{color-scheme:dark;--bg:#0b0e11;--card:#151a1f;--line:#262d34;--txt:#e8ecef;--mut:#8b96a1;--grn:#22c55e;--red:#ef4444;--gold:#d4af37}
   *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
   .hidden{display:none!important}
   header{padding:20px 16px 8px;text-align:center;position:relative}
+  .title-row{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+  .title-date{color:var(--mut);font-size:15px}
+  .title-sep{color:var(--mut);font-size:20px}
+  .title-row .userbar{margin-top:0}
   h1{margin:0;font-size:34px;letter-spacing:2px;color:var(--gold)}
   .sub{color:var(--mut);font-size:13px;margin-top:4px}
   .stale{color:#0b0e11;background:var(--gold);border-radius:999px;padding:1px 10px;font-weight:700;font-size:12px;margin-left:8px}
@@ -55,8 +59,6 @@
   .pair-cell.is-near.is-sell{border-color:var(--red);
     box-shadow:0 0 14px rgba(239,68,68,.65),inset 0 0 8px rgba(239,68,68,.25);
     animation:near-pulse-r 2.2s ease-in-out infinite}
-  .pair-cell.is-near:not(.is-buy):not(.is-sell){border-color:rgba(212,175,55,.7);
-    box-shadow:0 0 12px rgba(212,175,55,.45)}
   @keyframes near-pulse-g{0%,100%{box-shadow:0 0 10px rgba(34,197,94,.45),inset 0 0 8px rgba(34,197,94,.2)}
     50%{box-shadow:0 0 18px rgba(34,197,94,.85),inset 0 0 10px rgba(34,197,94,.35)}}
   @keyframes near-pulse-r{0%,100%{box-shadow:0 0 10px rgba(239,68,68,.45),inset 0 0 8px rgba(239,68,68,.2)}
@@ -109,14 +111,18 @@
 </head>
 <body>
 <header>
-  <h1>SIKRETO</h1>
+  <div class="title-row">
+    <h1>FX Scoring</h1>
+    <span class="title-date" id="today-date"></span>
+    <span class="title-sep hidden" id="title-sep">|</span>
+    <div class="userbar hidden" id="userbar">
+      <img id="user-avatar" class="hidden" width="28" height="28" alt="" referrerpolicy="no-referrer">
+      <span id="user-name"></span>
+      <button type="button" class="auth-signout">Sign out</button>
+    </div>
+  </div>
   <div class="sub" id="updated">Private — approved friends only</div>
   <div class="sub" id="countdown" style="color:var(--gold)"></div>
-  <div class="userbar hidden" id="userbar">
-    <img id="user-avatar" class="hidden" width="28" height="28" alt="" referrerpolicy="no-referrer">
-    <span id="user-name"></span>
-    <button type="button" class="auth-signout">Sign out</button>
-  </div>
 </header>
 
 <main>
@@ -126,7 +132,7 @@
   </section>
   <section class="card gate hidden" id="auth-login">
     <h2>Sign in</h2>
-    <p>Sikreto is private. Sign in with Google — the owner approves each friend before access.</p>
+    <p>FX Scoring is private. Sign in with Google — the owner approves each friend before access.</p>
     <div id="google-signin"></div>
     <div class="msg" id="auth-message" role="status"></div>
     <button type="button" id="auth-retry" class="hidden">Retry connection</button>
@@ -155,10 +161,10 @@
         <div class="pairs-board" id="pairs-board"></div>
         <div class="board-legend"><span class="lg-buy">Green</span> = buy GAP ≥ +6 ·
           <span class="lg-sell">Red</span> = sell GAP ≤ −6 ·
-          <span class="lg-near">Glow</span> = Near a level · tap a pair for its chart</div>
+          <span class="lg-near">Glow</span> = Near buy/sell · tap a pair for its chart</div>
       </section>
       <section class="card full" id="chart-card">
-        <h2>Chart — Sikreto levels</h2>
+        <h2>Chart — FX Scoring levels</h2>
         <div class="chart-tools">
           <span class="seg" id="chart-tf">
             <button type="button" data-tf="H1" class="on">H1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="D1">D1</button>
@@ -181,7 +187,7 @@
     </div>
   </div>
 </main>
-<footer>Pairs listed at |GAP| ≥ 6 · Near ≤ 0.50×ATR · Far ≥ 1.50×ATR · Sikreto list + chart update hourly · No TradingView paid plan needed.</footer>
+<footer>Pairs listed at |GAP| ≥ 6 · Near ≤ 0.50×ATR · Far ≥ 1.50×ATR · FX Scoring list + chart update hourly · No TradingView paid plan needed.</footer>
 
 <script>
 "use strict";
@@ -974,6 +980,9 @@ window.addEventListener("resize", () => {
 });
 initAuth();
 
+$("#today-date").textContent = new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+new MutationObserver(() => $("#title-sep").classList.toggle("hidden", $("#userbar").classList.contains("hidden")))
+  .observe($("#userbar"), { attributes: true, attributeFilter: ["class"] });
 /* Countdown to next hourly update (job runs at :00 every hour). */
 let countdownReloadArmed = false;
 function tickCountdown() {
