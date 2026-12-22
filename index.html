@@ -119,6 +119,7 @@
     <div class="userbar hidden" id="userbar">
       <img id="user-avatar" class="hidden" width="28" height="28" alt="" referrerpolicy="no-referrer">
       <span id="user-name"></span>
+      <button type="button" id="settings-btn" class="hidden">⚙ Settings</button>
       <button type="button" class="auth-signout">Sign out</button>
     </div>
   </div>
@@ -159,9 +160,6 @@
         </div>
         <div class="board-meta" id="board-meta" style="color:var(--mut);font-size:13px;margin-top:2px"></div>
         <div class="pairs-board" id="pairs-board"></div>
-        <div class="board-legend"><span class="lg-buy">Green</span> = buy GAP ≥ +6 ·
-          <span class="lg-sell">Red</span> = sell GAP ≤ −6 ·
-          <span class="lg-near">Glow</span> = Near buy/sell · tap a pair for its chart</div>
       </section>
       <section class="card full" id="chart-card">
         <h2>Chart — FX Scoring levels</h2>
@@ -176,18 +174,16 @@
         </div>
         <div id="chart-info">Select a pair…</div>
         <div id="chart-wrap"><canvas id="chart"></canvas></div>
-        <div id="chart-levels"></div>
       </section>
       <section class="card full"><h2>Currency strength</h2><div id="ccy"></div></section>
       <section class="card full hidden" id="admin-panel">
-        <h2>Admin — friend approvals</h2>
+        <h2>Settings — friend approvals</h2>
         <div id="admin-users"><div class="empty">Loading users…</div></div>
         <div class="msg" id="admin-message" role="status"></div>
       </section>
     </div>
   </div>
 </main>
-<footer>Pairs listed at |GAP| ≥ 6 · Near ≤ 0.50×ATR · Far ≥ 1.50×ATR · FX Scoring list + chart update every 30 minutes · No TradingView paid plan needed.</footer>
 
 <script>
 "use strict";
@@ -490,7 +486,7 @@ async function loadChart(pair, force) {
       chartDoc = null;
       $("#chart-info").textContent =
         `${pair} — chart data pending first 30-minute update.`;
-      $("#chart-levels").textContent = "";
+      
       drawChart([]);
       return;
     }
@@ -518,11 +514,6 @@ function renderChart() {
     ` · ${esc(d.pair.slice(0, 3))} SCORE ${esc(scoreTxt(d.baseScore))}` +
     ` / ${esc(d.pair.slice(3))} SCORE ${esc(scoreTxt(d.quoteScore))}` +
     (m15Missing ? " · M15 data pending next 30-minute update" : "");
-  $("#chart-levels").innerHTML = LEVEL_DEFS
-    .filter((def) => chartOverlays[def.group] && d.levels[def.key] !== null)
-    .map((def) => `<span style="color:${def.color}">—</span> ${esc(def.label)} ` +
-      esc(fmtPrice(d.pair, d.levels[def.key])))
-    .join(" &nbsp;·&nbsp; ");
   const bars = chartTf === "M15" ? d.m15
     : chartTf === "D1" ? d.daily
     : chartTf === "H4" ? resampleH4(d.hourly) : d.hourly;
@@ -679,7 +670,8 @@ function enterApproved() {
   $("#app").classList.remove("hidden");
   renderUserChip();
   const owner = gateState(authUser, authProfile) === "owner";
-  $("#admin-panel").classList.toggle("hidden", !owner);
+  $("#admin-panel").classList.add("hidden");
+  $("#settings-btn").classList.toggle("hidden", !owner);
   if (owner) startAdminListener();
   loadSikreto();
   clearInterval(refreshTimer);
@@ -690,11 +682,12 @@ function leaveApproved(state) {
   clearInterval(refreshTimer); refreshTimer = null;
   if (unsubAdmin) { unsubAdmin(); unsubAdmin = null; }
   $("#admin-panel").classList.add("hidden");
+  $("#settings-btn").classList.add("hidden");
   $("#admin-users").innerHTML = "";           // no user list left in DOM
   $("#pairs-board").innerHTML = $("#board-counts").innerHTML = $("#ccy").innerHTML = "";
   chartPair = null; chartDoc = null; chartCache.clear();
   $("#chart-info").textContent = "Select a pair…";
-  $("#chart-levels").textContent = "";
+  
   drawChart([]);
   ($("#updated")||{}).textContent = "Private — approved friends only";
   if (state === "waiting" || state === "rejected") {
@@ -847,6 +840,11 @@ initAuth();
 
 new MutationObserver(() => $("#title-sep").classList.toggle("hidden", $("#userbar").classList.contains("hidden")))
   .observe($("#userbar"), { attributes: true, attributeFilter: ["class"] });
+$("#settings-btn").addEventListener("click", () => {
+  const panel = $("#admin-panel");
+  panel.classList.toggle("hidden");
+  if (!panel.classList.contains("hidden")) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
 /* Countdown to next 30-minute update (job runs at :00/:30). */
 let countdownReloadArmed = false;
 function tickCountdown() {
