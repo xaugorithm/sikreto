@@ -69,10 +69,6 @@
   .board-legend .lg-near{color:var(--gold);font-weight:700}
   .full{grid-column:1/-1}
   .pos{color:var(--grn)}.neg{color:var(--red)}
-  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-  .chip{padding:4px 10px;border-radius:999px;font-size:13px}
-  .chip.on{background:var(--gold);color:#0b0e11;border-color:var(--gold);font-weight:700}
-  .chip-group{color:var(--mut);font-size:12px;align-self:center;margin-right:2px}
   .chart-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0}
   .chart-tools .seg{display:flex;gap:0}
   .chart-tools .seg button{border-radius:0}
@@ -162,7 +158,6 @@
       </section>
       <section class="card full" id="chart-card">
         <h2>Chart — Sikreto levels</h2>
-        <div id="chart-pairs"></div>
         <div class="chart-tools">
           <span class="seg" id="chart-tf">
             <button type="button" data-tf="M1">M1</button><button type="button" data-tf="M5">M5</button><button type="button" data-tf="M15">M15</button><button type="button" data-tf="H1" class="on">H1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="D1">D1</button>
@@ -568,25 +563,6 @@ function fmtPrice(pair, v) {
   if (!Number.isFinite(v)) return "—";
   return v.toFixed(pair.endsWith("JPY") ? 3 : 5);
 }
-function buildPairChips() {
-  const wrap = $("#chart-pairs");
-  if (!wrap || wrap.childElementCount) return;
-  let html = "", lastBase = "";
-  for (const pair of CHART_PAIRS) {
-    if (pair.slice(0, 3) !== lastBase) {
-      lastBase = pair.slice(0, 3);
-      html += `</div><div class="chips"><span class="chip-group">${esc(lastBase)}</span>`;
-    }
-    html += `<button type="button" class="chip" data-chart-pair="${esc(pair)}">${esc(pair)}</button>`;
-  }
-  wrap.innerHTML = html.replace(/^<\/div>/, "") + "</div>";
-  wrap.querySelectorAll("[data-chart-pair]").forEach((b) =>
-    b.addEventListener("click", () => selectPair(b.dataset.chartPair, true)));
-}
-function markPairChips() {
-  document.querySelectorAll("[data-chart-pair]").forEach((b) =>
-    b.classList.toggle("on", b.dataset.chartPair === chartPair));
-}
 function selectPair(pair, scroll) {
   if (!CHART_PAIRS.includes(pair)) return;
   if (pair !== chartPair) {          // stale live candles never carry over
@@ -594,7 +570,7 @@ function selectPair(pair, scroll) {
     liveUpdatedAt = null; liveError = "";
   }
   chartPair = pair;
-  buildPairChips(); markPairChips(); markBoardSelection();
+  markBoardSelection();
   loadChart(pair, false);
   syncLivePolling();                 // immediate live fetch on pair change
   if (scroll) $("#chart-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -830,7 +806,6 @@ function enterApproved() {
     $(id).classList.add("hidden");
   $("#app").classList.remove("hidden");
   renderUserChip();
-  buildPairChips(); markPairChips();
   const owner = gateState(authUser, authProfile) === "owner";
   $("#admin-panel").classList.toggle("hidden", !owner);
   if (owner) startAdminListener();
@@ -849,7 +824,7 @@ function leaveApproved(state) {
   chartPair = null; chartDoc = null; chartCache.clear();
   $("#chart-info").textContent = "Select a pair…";
   $("#chart-levels").textContent = "";
-  markPairChips(); drawChart([]);
+  drawChart([]);
   $("#updated").textContent = "Private — approved friends only";
   if (state === "waiting" || state === "rejected") {
     const who = `${authUser?.displayName || ""} ${authUser?.email ? "(" + authUser.email + ")" : ""}`.trim();
