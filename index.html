@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://www.gstatic.com https://accounts.google.com; style-src 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com https://www.gstatic.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://www.gstatic.com https://accounts.google.com; style-src 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com https://www.gstatic.com https://*.workers.dev; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
 <title>Sikreto — private</title>
 <style>
   :root{color-scheme:dark;--bg:#0b0e11;--card:#151a1f;--line:#262d34;--txt:#e8ecef;--mut:#8b96a1;--grn:#22c55e;--red:#ef4444;--gold:#d4af37}
@@ -13,19 +13,60 @@
   h1{margin:0;font-size:34px;letter-spacing:2px;color:var(--gold)}
   .sub{color:var(--mut);font-size:13px;margin-top:4px}
   .stale{color:#0b0e11;background:var(--gold);border-radius:999px;padding:1px 10px;font-weight:700;font-size:12px;margin-left:8px}
-  main{max-width:760px;margin:0 auto;padding:12px 14px 40px}
+  main{max-width:1040px;margin:0 auto;padding:12px 14px 40px}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   @media(max-width:560px){.grid{grid-template-columns:1fr}}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
   .card h2{margin:0 0 10px;font-size:18px}
-  .buy h2{color:var(--grn)}.sell h2{color:var(--red)}
   table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
   th,td{padding:7px 6px;text-align:left;border-bottom:1px solid var(--line)}
   th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
-  td.gap{font-weight:700}.buy td.gap{color:var(--grn)}.sell td.gap{color:var(--red)}
+  .empty{color:var(--mut);padding:8px 0}
   .pill{display:inline-block;padding:1px 9px;border-radius:999px;border:1px solid var(--line);font-size:13px}
   .pill.Near{color:var(--gold);border-color:var(--gold)}
-  .empty{color:var(--mut);padding:8px 0}
+  /* Pairs board: all 21 pairs, 7 columns x 3 rows (sorted GAP high->low) */
+  .board-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .board-head h2{margin-bottom:2px}
+  .board-counts{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+  .board-counts .bc-buy{color:var(--grn)}.board-counts .bc-sell{color:var(--red)}
+  .board-counts .bc-sep{color:var(--mut);font-weight:400;margin:0 6px}
+  .pairs-board{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:10px}
+  @media(max-width:900px){.pairs-board{grid-template-columns:repeat(5,1fr)}}
+  @media(max-width:640px){.pairs-board{grid-template-columns:repeat(3,1fr);gap:6px}}
+  .pair-cell{display:flex;flex-direction:column;align-items:center;gap:1px;
+    padding:9px 4px 7px;border-radius:12px;background:#10151a;
+    border:1px solid var(--line);color:var(--mut);min-width:0;
+    transition:border-color .15s,box-shadow .15s,opacity .15s}
+  .pair-cell:hover{border-color:var(--mut)}
+  .pair-top{display:flex;align-items:baseline;gap:6px;white-space:nowrap;
+    font-variant-numeric:tabular-nums}
+  .pair-name{font-weight:700;font-size:14px;letter-spacing:.3px}
+  .pair-gap{font-weight:800;font-size:15px}
+  .pair-status{font-size:11px;text-transform:uppercase;letter-spacing:.8px;opacity:.85}
+  .pair-cell.is-buy{color:var(--grn);border-color:rgba(34,197,94,.55);
+    background:rgba(34,197,94,.07)}
+  .pair-cell.is-sell{color:var(--red);border-color:rgba(239,68,68,.55);
+    background:rgba(239,68,68,.07)}
+  .pair-cell.is-conflict .pair-gap{color:var(--gold)}
+  .pair-cell.is-far{opacity:.5}
+  .pair-cell.is-near.is-buy{border-color:var(--grn);
+    box-shadow:0 0 14px rgba(34,197,94,.65),inset 0 0 8px rgba(34,197,94,.25);
+    animation:near-pulse-g 2.2s ease-in-out infinite}
+  .pair-cell.is-near.is-sell{border-color:var(--red);
+    box-shadow:0 0 14px rgba(239,68,68,.65),inset 0 0 8px rgba(239,68,68,.25);
+    animation:near-pulse-r 2.2s ease-in-out infinite}
+  .pair-cell.is-near:not(.is-buy):not(.is-sell){border-color:rgba(212,175,55,.7);
+    box-shadow:0 0 12px rgba(212,175,55,.45)}
+  @keyframes near-pulse-g{0%,100%{box-shadow:0 0 10px rgba(34,197,94,.45),inset 0 0 8px rgba(34,197,94,.2)}
+    50%{box-shadow:0 0 18px rgba(34,197,94,.85),inset 0 0 10px rgba(34,197,94,.35)}}
+  @keyframes near-pulse-r{0%,100%{box-shadow:0 0 10px rgba(239,68,68,.45),inset 0 0 8px rgba(239,68,68,.2)}
+    50%{box-shadow:0 0 18px rgba(239,68,68,.85),inset 0 0 10px rgba(239,68,68,.35)}}
+  @media(prefers-reduced-motion:reduce){.pair-cell{animation:none!important}}
+  .pair-cell.selected{outline:2px solid var(--gold);outline-offset:1px}
+  .board-legend{color:var(--mut);font-size:12px;margin-top:10px;text-align:center}
+  .board-legend .lg-buy{color:var(--grn);font-weight:700}
+  .board-legend .lg-sell{color:var(--red);font-weight:700}
+  .board-legend .lg-near{color:var(--gold);font-weight:700}
   .full{grid-column:1/-1}
   .pos{color:var(--grn)}.neg{color:var(--red)}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
@@ -45,7 +86,6 @@
   #chart{display:block;width:100%;height:360px;background:#0e1216;border:1px solid var(--line);border-radius:10px}
   @media(max-width:560px){#chart{height:280px}}
   #chart-levels{color:var(--mut);font-size:12px;margin-top:8px;font-variant-numeric:tabular-nums;line-height:1.7}
-  tr[data-pair]{cursor:pointer}tr[data-pair]:hover td{background:#1a2129}
   footer{color:var(--mut);font-size:12px;text-align:center;padding:0 16px 28px}
   .gate{max-width:440px;margin:8vh auto 0;text-align:center}
   .gate p{color:var(--mut)}
@@ -110,15 +150,24 @@
   <!-- Approved app -->
   <div id="app" class="hidden">
     <div class="grid">
-      <section class="card buy"><h2 id="buyTitle">BUY</h2><div id="buy"></div></section>
-      <section class="card sell"><h2 id="sellTitle">SELL</h2><div id="sell"></div></section>
+      <section class="card full" id="board-card">
+        <div class="board-head">
+          <h2>Pairs board</h2>
+          <div class="board-counts" id="board-counts"></div>
+        </div>
+        <div class="pairs-board" id="pairs-board"></div>
+        <div class="board-legend"><span class="lg-buy">Green</span> = buy GAP ≥ +6 ·
+          <span class="lg-sell">Red</span> = sell GAP ≤ −6 ·
+          <span class="lg-near">Glow</span> = Near a level · tap a pair for its chart</div>
+      </section>
       <section class="card full" id="chart-card">
         <h2>Chart — Sikreto levels</h2>
         <div id="chart-pairs"></div>
         <div class="chart-tools">
           <span class="seg" id="chart-tf">
-            <button type="button" data-tf="D1">D1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="H1" class="on">H1</button>
+            <button type="button" data-tf="M1">M1</button><button type="button" data-tf="M5">M5</button><button type="button" data-tf="M15">M15</button><button type="button" data-tf="H1" class="on">H1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="D1">D1</button>
           </span>
+          <span id="chart-live" class="hidden" style="color:var(--grn);font-size:13px"></span>
           <label><input type="checkbox" id="ov-b1" checked> Box 1 (daily)</label>
           <label><input type="checkbox" id="ov-b2" checked> Box 2 (weekly)</label>
           <label><input type="checkbox" id="ov-b3" checked> Box 3 (monthly)</label>
@@ -137,7 +186,7 @@
     </div>
   </div>
 </main>
-<footer>Pairs listed at |GAP| ≥ 6 · Near ≤ 0.50×ATR · Far ≥ 1.50×ATR · Updates hourly, no TradingView paid plan needed.</footer>
+<footer>Pairs listed at |GAP| ≥ 6 · Near ≤ 0.50×ATR · Far ≥ 1.50×ATR · Sikreto list hourly, M1/M5/M15 chart live every minute · No TradingView paid plan needed.</footer>
 
 <script>
 "use strict";
@@ -158,6 +207,12 @@ const FIREBASE_SDK = "12.6.0";
    Firebase authDomain iframe/redirect handler. The deployed origin must be
    in the OAuth client's Authorized JavaScript origins (Google Cloud). */
 const GOOGLE_CLIENT_ID = "478440936248-6o60nlk2hn93jrd248or8vilifl6nr2l.apps.googleusercontent.com";
+/* Live-candles Worker (worker/ in the private repo). REPLACE the
+   placeholder subdomain with the real one printed by `wrangler deploy`,
+   e.g. "https://sikreto-live.<your-subdomain>.workers.dev". While the
+   placeholder is present, M1/M5/M15 show "live feed pending deploy"
+   and H1/H4/D1 (hourly Firestore data) keep working. */
+const WORKER_URL = "https://sikreto-live.WORKERS_SUBDOMAIN_PLACEHOLDER.workers.dev";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
@@ -214,25 +269,84 @@ function cleanRow(r) {
   if (!/^[A-Z]{6}$/.test(pair) || !Number.isFinite(gap)) return null;
   return { pair, gap: Math.trunc(gap), status };
 }
-function listHtml(rows) {
-  const clean = (Array.isArray(rows) ? rows : []).map(cleanRow).filter(Boolean).slice(0, 12);
-  if (!clean.length) return '<div class="empty">None</div>';
-  return "<table><tr><th>Pair</th><th>GAP</th><th>Status</th></tr>" +
-    clean.map((r) => `<tr data-pair="${esc(r.pair)}" title="Show chart"><td><b>${esc(r.pair)}</b></td>` +
-      `<td class="gap">${r.gap > 0 ? "+" : ""}${r.gap}</td>` +
-      `<td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td></tr>`).join("") +
-    "</table>";
+/* Pairs board: all 21 pairs sorted GAP descending (strongest buy
+   top-left, strongest sell bottom-right, SCORE-conflict "i" last).
+   GAP/status come from allPairs when the engine provides it; older
+   docs fall back to buy/sell rows + GAP derived from currency SCOREs,
+   status unknown ("—") unless that pair's chart doc is already cached. */
+function cleanBoardRow(r) {
+  if (!r || typeof r !== "object") return null;
+  const pair = cleanText(r.pair, 12).toUpperCase();
+  if (!CHART_PAIRS.includes(pair)) return null;
+  const gap = r.gap === null || r.gap === undefined ? null
+    : Number.isFinite(Number(r.gap)) ? Math.trunc(Number(r.gap)) : null;
+  const status = ["Near", "Far", "Between"].includes(r.status) ? r.status : null;
+  return { pair, gap, status };
+}
+function buildBoardRows(d) {
+  const fromAll = new Map(), listed = new Map(), scores = new Map();
+  for (const r of (Array.isArray(d.allPairs) ? d.allPairs : [])) {
+    const c = cleanBoardRow(r); if (c) fromAll.set(c.pair, c);
+  }
+  for (const r of [...(Array.isArray(d.buy) ? d.buy : []),
+                   ...(Array.isArray(d.sell) ? d.sell : [])]) {
+    const c = cleanRow(r); if (c) listed.set(c.pair, c);
+  }
+  for (const c of (Array.isArray(d.currencies) ? d.currencies : [])) {
+    const ccy = cleanText(c && c.ccy, 8).toUpperCase();
+    if (!ccy) continue;
+    scores.set(ccy, c.score === null || c.score === undefined ? null
+      : Number.isFinite(Number(c.score)) ? Math.trunc(Number(c.score)) : null);
+  }
+  const rows = CHART_PAIRS.map((pair) => {
+    const all = fromAll.get(pair), hit = listed.get(pair);
+    let gap = all ? all.gap : hit ? hit.gap : undefined;
+    if (gap === undefined) {
+      const sB = scores.get(pair.slice(0, 3)), sQ = scores.get(pair.slice(3));
+      gap = sB === null || sB === undefined || sQ === null || sQ === undefined
+        ? null : sB - sQ;
+    }
+    let status = (all && all.status) || (hit && hit.status) || null;
+    if (!status && chartCache.has(pair)) status = chartCache.get(pair).status;
+    return { pair, gap, status };
+  });
+  rows.sort((a, b) => (a.gap === null) - (b.gap === null)
+    || (b.gap ?? 0) - (a.gap ?? 0) || a.pair.localeCompare(b.pair));
+  return rows;
+}
+function markBoardSelection() {
+  document.querySelectorAll("[data-board-pair]").forEach((b) => {
+    const on = b.dataset.boardPair === chartPair;
+    b.classList.toggle("selected", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+function renderBoard(d) {
+  const rows = buildBoardRows(d);
+  const nBuy = rows.filter((r) => r.gap !== null && r.gap >= 6).length;
+  const nSell = rows.filter((r) => r.gap !== null && r.gap <= -6).length;
+  $("#board-counts").innerHTML =
+    `<span class="bc-buy">BUY (${nBuy})</span><span class="bc-sep">·</span>` +
+    `<span class="bc-sell">SELL (${nSell})</span>`;
+  $("#pairs-board").innerHTML = rows.map((r) => {
+    const cls = ["pair-cell",
+      r.gap === null ? "is-conflict" : r.gap >= 6 ? "is-buy" : r.gap <= -6 ? "is-sell" : "",
+      r.status === "Near" ? "is-near" : r.status === "Far" ? "is-far" : "",
+      r.pair === chartPair ? "selected" : ""].filter(Boolean).join(" ");
+    const gapText = r.gap === null ? "i" : (r.gap > 0 ? "+" : "") + r.gap;
+    return `<button type="button" class="${cls}" data-board-pair="${esc(r.pair)}" ` +
+      `aria-pressed="${r.pair === chartPair}" title="Show ${esc(r.pair)} chart">` +
+      `<span class="pair-top"><span class="pair-name">${esc(r.pair)}</span>` +
+      `<span class="pair-gap">${esc(gapText)}</span></span>` +
+      `<span class="pair-status">${esc(r.status || "—")}</span></button>`;
+  }).join("");
+  document.querySelectorAll("[data-board-pair]").forEach((b) =>
+    b.addEventListener("click", () => selectPair(b.dataset.boardPair, true)));
 }
 function renderData(d) {
-  const buy = Array.isArray(d.buy) ? d.buy : [];
-  const sell = Array.isArray(d.sell) ? d.sell : [];
-  $("#buyTitle").textContent = `BUY (${buy.map(cleanRow).filter(Boolean).length})`;
-  $("#sellTitle").textContent = `SELL (${sell.map(cleanRow).filter(Boolean).length})`;
-  $("#buy").innerHTML = listHtml(buy);
-  $("#sell").innerHTML = listHtml(sell);
-  document.querySelectorAll("tr[data-pair]").forEach((tr) =>
-    tr.addEventListener("click", () => selectPair(tr.dataset.pair, true)));
+  renderBoard(d);
   if (!chartPair) {
+    const sell = Array.isArray(d.sell) ? d.sell : [];
     const firstSell = sell.map(cleanRow).filter(Boolean)[0];
     selectPair(firstSell ? firstSell.pair : "EURUSD", true);
   }
@@ -272,8 +386,8 @@ async function loadSikreto() {
     if (!authApproved) return;               // revoked while loading
     if (!snap.exists()) {
       $("#updated").textContent = "No data yet — first hourly update pending";
-      $("#buy").innerHTML = $("#sell").innerHTML = '<div class="empty">None yet</div>';
-      $("#buyTitle").textContent = "BUY (0)"; $("#sellTitle").textContent = "SELL (0)";
+      $("#pairs-board").innerHTML = '<div class="empty">None yet</div>';
+      $("#board-counts").textContent = "";
       $("#ccy").innerHTML = '<div class="empty">No currency data yet.</div>';
       if (!chartPair) selectPair("EURUSD", true);
       else loadChart(chartPair, true);
@@ -307,6 +421,12 @@ const LEVEL_DEFS = [
 ];
 let chartPair = null, chartTf = "H1", chartDoc = null;
 const chartCache = new Map();
+/* Live M1/M5/M15 via the Worker; H1/H4/D1 stay hourly Firestore data. */
+const LIVE_TFS = { M1: "1m", M5: "5m", M15: "15m" };
+const isLiveTf = () => Object.prototype.hasOwnProperty.call(LIVE_TFS, chartTf);
+const workerConfigured = () => !WORKER_URL.includes("WORKERS_SUBDOMAIN_PLACEHOLDER");
+let liveCandles = [], livePair = null, liveTf = null, livePrice = null;
+let liveUpdatedAt = null, liveTimer = null, liveSeq = 0, liveError = "";
 const chartOverlays = { b1: true, b2: true, b3: true, prev: true };
 
 const numOrNull = (v) => (v === null || v === undefined || !Number.isFinite(Number(v))
@@ -334,6 +454,7 @@ function cleanChartDoc(pair, d) {
       : Number.isFinite(Number(d.gap)) ? Math.trunc(Number(d.gap)) : null,
     status: ["Near", "Far", "Between"].includes(d.status) ? d.status : null,
     dist: numOrNull(d.dist),
+    atr: numOrNull(d.atr),
     baseScore: d.scores ? numOrNull(d.scores.base) : null,
     quoteScore: d.scores ? numOrNull(d.scores.quote) : null,
     levels,
@@ -351,6 +472,97 @@ function resampleH4(hourly) {
     else { b[2] = Math.max(b[2], h); b[3] = Math.min(b[3], l); b[4] = c; }
   }
   return [...buckets.values()].sort((a, b) => a[0] - b[0]);
+}
+/* Wilder ATR14 from daily candles — fallback until chart docs carry atr. */
+function deriveAtr(daily, n = 14) {
+  if (!Array.isArray(daily) || daily.length < n + 1) return null;
+  const trs = [];
+  for (let i = 1; i < daily.length; i++) {
+    const [, , h, l] = daily[i], pc = daily[i - 1][4];
+    trs.push(Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc)));
+  }
+  let a = trs.slice(0, n).reduce((s, v) => s + v, 0) / n;
+  for (const tr of trs.slice(n)) a = (a * (n - 1) + tr) / n;
+  return a > 0 ? a : null;
+}
+/* Recompute Near/Far/Between at the live price, mirroring pair_status()
+   in compute.py: nearest level on the GAP-direction side, in daily ATR
+   units; a level touched by today's range counts when within Near. */
+function liveStatus(d, price) {
+  if (!d || d.gap === null || !Number.isFinite(price)) return null;
+  const atr = d.atr || deriveAtr(d.daily);
+  if (!atr) return null;
+  const dirn = d.gap >= 0 ? 1 : -1;
+  const today = d.daily.length ? d.daily[d.daily.length - 1] : null;
+  const todayH = Math.max(today ? today[2] : price, price);
+  const todayL = Math.min(today ? today[3] : price, price);
+  let best = null;
+  for (const def of LEVEL_DEFS) {
+    const lv = d.levels[def.key];
+    if (lv === null) continue;
+    const dd = Math.abs(price - lv) / atr;
+    const onside = dirn === 1 ? lv <= price : lv >= price;
+    let dist = null;
+    if (onside) dist = dd;
+    else if (todayH >= lv && todayL <= lv && dd <= 0.5) dist = dd;
+    if (dist !== null) best = best === null ? dist : Math.min(best, dist);
+  }
+  if (best === null) return { status: "Between", dist: null };
+  return {
+    status: best <= 0.5 ? "Near" : best >= 1.5 ? "Far" : "Between",
+    dist: Math.round(best * 1000) / 1000,
+  };
+}
+function stopLivePolling() {
+  clearInterval(liveTimer); liveTimer = null; liveSeq++;
+}
+function clearLive() {
+  stopLivePolling();
+  liveCandles = []; livePair = null; liveTf = null;
+  livePrice = null; liveUpdatedAt = null; liveError = "";
+  const el = $("#chart-live");
+  if (el) { el.textContent = ""; el.classList.add("hidden"); }
+}
+async function fetchLive() {
+  if (!authApproved || !authUser || !isLiveTf() || !chartPair) return;
+  if (!workerConfigured()) { renderChart(); return; }
+  const pair = chartPair, tf = chartTf, seq = ++liveSeq;
+  try {
+    const token = await authUser.getIdToken();
+    const res = await fetch(
+      `${WORKER_URL}/candles?pair=${encodeURIComponent(pair)}` +
+      `&interval=${encodeURIComponent(LIVE_TFS[tf])}`,
+      { headers: { Authorization: "Bearer " + token } });
+    if (!res.ok) throw new Error("live feed " + res.status);
+    const data = await res.json();
+    if (seq !== liveSeq || !authApproved || pair !== chartPair || tf !== chartTf)
+      return;                       // switched/revoked while fetching
+    if (!data || data.pair !== pair || data.interval !== LIVE_TFS[tf])
+      throw new Error("live feed mismatch");
+    liveCandles = cleanCandles(data.candles, 600);
+    livePrice = numOrNull(data.price) ??
+      (liveCandles.length ? liveCandles[liveCandles.length - 1][4] : null);
+    livePair = pair; liveTf = tf; liveError = "";
+    const when = new Date(data.updatedAt);
+    liveUpdatedAt = Number.isFinite(when.getTime()) ? when : new Date();
+  } catch (e) {
+    if (seq !== liveSeq || pair !== chartPair || tf !== chartTf) return;
+    liveError = "live feed unavailable — showing hourly levels";
+  }
+  renderChart();
+}
+/* (Re)start 60s polling for the current pair/live timeframe. Fetches
+   immediately; pauses while the tab is hidden. */
+function syncLivePolling() {
+  stopLivePolling();
+  if (!authApproved || !isLiveTf() || !chartPair) {
+    if (!chartDoc || chartDoc.pair === chartPair) renderChart();
+    return;
+  }
+  fetchLive();
+  liveTimer = setInterval(() => {
+    if (document.visibilityState === "visible") fetchLive();
+  }, 60 * 1000);
 }
 function fmtPrice(pair, v) {
   if (!Number.isFinite(v)) return "—";
@@ -377,9 +589,14 @@ function markPairChips() {
 }
 function selectPair(pair, scroll) {
   if (!CHART_PAIRS.includes(pair)) return;
+  if (pair !== chartPair) {          // stale live candles never carry over
+    liveCandles = []; livePair = null; livePrice = null;
+    liveUpdatedAt = null; liveError = "";
+  }
   chartPair = pair;
-  buildPairChips(); markPairChips();
+  buildPairChips(); markPairChips(); markBoardSelection();
   loadChart(pair, false);
+  syncLivePolling();                 // immediate live fetch on pair change
   if (scroll) $("#chart-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 async function loadChart(pair, force) {
@@ -416,14 +633,36 @@ async function loadChart(pair, force) {
   }
 }
 function renderChart() {
-  if (!chartDoc) return;
+  const liveEl = $("#chart-live");
+  if (liveEl) {
+    if (!isLiveTf()) { liveEl.textContent = ""; liveEl.classList.add("hidden"); }
+    else {
+      liveEl.classList.remove("hidden");
+      liveEl.textContent = !workerConfigured()
+        ? "Live feed pending deploy"
+        : liveError ? liveError
+        : liveUpdatedAt
+          ? "● Live · updated " + liveUpdatedAt.toLocaleTimeString([],
+              { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+          : "● Live · loading…";
+    }
+  }
+  if (!chartDoc) {
+    if (isLiveTf() && livePair === chartPair && liveTf === chartTf)
+      drawChart(liveCandles.slice(-180));
+    return;
+  }
   const d = chartDoc;
+  const live = isLiveTf() && livePair === d.pair && liveTf === chartTf &&
+    livePrice !== null;
+  const price = live ? livePrice : d.price;
+  const status = live ? (liveStatus(d, price)?.status ?? d.status) : d.status;
   const gapTxt = d.gap === null ? "i (conflict)" : (d.gap > 0 ? "+" : "") + d.gap;
   const scoreTxt = (v) => (v === null ? "i" : String(Math.trunc(v)));
   $("#chart-info").innerHTML =
-    `<b>${esc(d.pair)}</b> ${esc(fmtPrice(d.pair, d.price))}` +
+    `<b>${esc(d.pair)}</b> ${esc(fmtPrice(d.pair, price))}` +
     ` · GAP <b class="${d.gap > 0 ? "pos" : d.gap < 0 ? "neg" : ""}">${esc(gapTxt)}</b>` +
-    (d.status ? ` · <span class="pill ${esc(d.status)}">${esc(d.status)}</span>` : "") +
+    (status ? ` · <span class="pill ${esc(status)}">${esc(status)}</span>` : "") +
     ` · ${esc(d.pair.slice(0, 3))} SCORE ${esc(scoreTxt(d.baseScore))}` +
     ` / ${esc(d.pair.slice(3))} SCORE ${esc(scoreTxt(d.quoteScore))}`;
   $("#chart-levels").innerHTML = LEVEL_DEFS
@@ -431,7 +670,9 @@ function renderChart() {
     .map((def) => `<span style="color:${def.color}">—</span> ${esc(def.label)} ` +
       esc(fmtPrice(d.pair, d.levels[def.key])))
     .join(" &nbsp;·&nbsp; ");
-  const bars = chartTf === "D1" ? d.daily
+  const bars = isLiveTf()
+    ? (livePair === d.pair && liveTf === chartTf ? liveCandles : [])
+    : chartTf === "D1" ? d.daily
     : chartTf === "H4" ? resampleH4(d.hourly) : d.hourly;
   drawChart(bars.slice(chartTf === "D1" ? -120 : -180));
 }
@@ -503,9 +744,11 @@ function drawChart(bars) {
     ctx.fillStyle = def.color;
     ctx.fillText(def.label, padL + 4, yy - 3);
   }
-  /* last price */
-  if (chartDoc.price !== null && chartDoc.price >= lo && chartDoc.price <= hi) {
-    const yy = y(chartDoc.price);
+  /* last price (live price on M1/M5/M15 when available) */
+  const lastPrice = isLiveTf() && livePair === chartDoc.pair &&
+      liveTf === chartTf && livePrice !== null ? livePrice : chartDoc.price;
+  if (lastPrice !== null && lastPrice >= lo && lastPrice <= hi) {
+    const yy = y(lastPrice);
     ctx.strokeStyle = "#d4af37"; ctx.setLineDash([2, 3]);
     ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + plotW, yy); ctx.stroke();
     ctx.setLineDash([]);
@@ -516,7 +759,7 @@ $("#chart-tf").querySelectorAll("[data-tf]").forEach((b) =>
     chartTf = b.dataset.tf;
     $("#chart-tf").querySelectorAll("[data-tf]").forEach((x) =>
       x.classList.toggle("on", x === b));
-    renderChart();
+    syncLivePolling();               // starts/stops 60s live polling
   }));
 for (const group of ["b1", "b2", "b3", "prev"]) {
   $("#ov-" + group).addEventListener("change", (e) => {
@@ -524,6 +767,9 @@ for (const group of ["b1", "b2", "b3", "prev"]) {
     renderChart();
   });
 }
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && liveTimer) fetchLive();
+});
 let chartResizeTimer = null;
 window.addEventListener("resize", () => {
   clearTimeout(chartResizeTimer);
@@ -598,7 +844,8 @@ function leaveApproved(state) {
   if (unsubAdmin) { unsubAdmin(); unsubAdmin = null; }
   $("#admin-panel").classList.add("hidden");
   $("#admin-users").innerHTML = "";           // no user list left in DOM
-  $("#buy").innerHTML = $("#sell").innerHTML = $("#ccy").innerHTML = "";
+  $("#pairs-board").innerHTML = $("#board-counts").innerHTML = $("#ccy").innerHTML = "";
+  clearLive();                       // stop polling, drop live candles
   chartPair = null; chartDoc = null; chartCache.clear();
   $("#chart-info").textContent = "Select a pair…";
   $("#chart-levels").textContent = "";
