@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://www.gstatic.com https://accounts.google.com; style-src 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com https://www.gstatic.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
+<title>Sikreto — private</title>
+<style>
+  :root{color-scheme:dark;--bg:#0b0e11;--card:#151a1f;--line:#262d34;--txt:#e8ecef;--mut:#8b96a1;--grn:#22c55e;--red:#ef4444;--gold:#d4af37}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .hidden{display:none!important}
+  header{padding:20px 16px 8px;text-align:center;position:relative}
+  h1{margin:0;font-size:34px;letter-spacing:2px;color:var(--gold)}
+  .sub{color:var(--mut);font-size:13px;margin-top:4px}
+  .stale{color:#0b0e11;background:var(--gold);border-radius:999px;padding:1px 10px;font-weight:700;font-size:12px;margin-left:8px}
+  main{max-width:760px;margin:0 auto;padding:12px 14px 40px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:560px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .card h2{margin:0 0 10px;font-size:18px}
+  .buy h2{color:var(--grn)}.sell h2{color:var(--red)}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{padding:7px 6px;text-align:left;border-bottom:1px solid var(--line)}
+  th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+  td.gap{font-weight:700}.buy td.gap{color:var(--grn)}.sell td.gap{color:var(--red)}
+  .pill{display:inline-block;padding:1px 9px;border-radius:999px;border:1px solid var(--line);font-size:13px}
+  .pill.Near{color:var(--gold);border-color:var(--gold)}
+  .empty{color:var(--mut);padding:8px 0}
+  .full{grid-column:1/-1}
+  .pos{color:var(--grn)}.neg{color:var(--red)}
+  footer{color:var(--mut);font-size:12px;text-align:center;padding:0 16px 28px}
+  .gate{max-width:440px;margin:8vh auto 0;text-align:center}
+  .gate p{color:var(--mut)}
+  .msg{min-height:22px;font-size:14px;margin-top:12px}
+  .msg.error{color:var(--red)}.msg.success{color:var(--grn)}
+  button{background:#1d242c;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:14px;cursor:pointer}
+  button:hover{border-color:var(--mut)}button:disabled{opacity:.5;cursor:default}
+  button.primary{background:var(--grn);color:#06280f;border-color:var(--grn);font-weight:700}
+  button.danger{background:transparent;color:var(--red);border-color:var(--red)}
+  #google-signin{display:flex;justify-content:center;margin-top:16px;min-height:44px}
+  .userbar{display:flex;align-items:center;gap:10px;justify-content:center;margin-top:10px;color:var(--mut);font-size:14px}
+  .userbar img{border-radius:50%}
+  .admin-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .admin-row img{border-radius:50%}
+  .admin-who{display:flex;flex-direction:column;flex:1;min-width:160px}
+  .admin-who span{color:var(--mut);font-size:13px;word-break:break-all}
+  .status-chip{border:1px solid var(--line);border-radius:999px;padding:1px 10px;font-size:12px;text-transform:capitalize}
+  .status-chip.pending{color:var(--gold);border-color:var(--gold)}
+  .status-chip.approved{color:var(--grn);border-color:var(--grn)}
+  .status-chip.rejected{color:var(--red);border-color:var(--red)}
+  .admin-actions{display:flex;gap:6px}
+  .spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--gold);border-radius:50%;margin:18px auto;animation:sp 1s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>SIKRETO</h1>
+  <div class="sub" id="updated">Private — approved friends only</div>
+  <div class="userbar hidden" id="userbar">
+    <img id="user-avatar" class="hidden" width="28" height="28" alt="" referrerpolicy="no-referrer">
+    <span id="user-name"></span>
+    <button type="button" class="auth-signout">Sign out</button>
+  </div>
+</header>
+
+<main>
+  <!-- Auth gate states -->
+  <section class="card gate" id="auth-loading">
+    <div class="spin"></div><p>Checking access…</p>
+  </section>
+  <section class="card gate hidden" id="auth-login">
+    <h2>Sign in</h2>
+    <p>Sikreto is private. Sign in with Google — the owner approves each friend before access.</p>
+    <div id="google-signin"></div>
+    <div class="msg" id="auth-message" role="status"></div>
+    <button type="button" id="auth-retry" class="hidden">Retry connection</button>
+  </section>
+  <section class="card gate hidden" id="auth-waiting">
+    <h2>Waiting for approval</h2>
+    <p id="auth-waiting-who"></p>
+    <p>Your request is in. This page unlocks automatically once the owner approves you.</p>
+    <button type="button" class="auth-signout">Sign out</button>
+  </section>
+  <section class="card gate hidden" id="auth-rejected">
+    <h2>Access not approved</h2>
+    <p id="auth-rejected-who"></p>
+    <p>Ask the owner if you think this is a mistake.</p>
+    <button type="button" class="auth-signout">Sign out</button>
+  </section>
+
+  <!-- Approved app -->
+  <div id="app" class="hidden">
+    <div class="grid">
+      <section class="card buy"><h2 id="buyTitle">BUY</h2><div id="buy"></div></section>
+      <section class="card sell"><h2 id="sellTitle">SELL</h2><div id="sell"></div></section>
+      <section class="card full"><h2>Currency strength</h2><div id="ccy"></div></section>
+      <section class="card full hidden" id="admin-panel">
+        <h2>Admin — friend approvals</h2>
+        <div id="admin-users"><div class="empty">Loading users…</div></div>
+        <div class="msg" id="admin-message" role="status"></div>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>Pairs listed at |GAP| ≥ 6 · Near ≤ 0.50×ATR · Far ≥ 1.50×ATR · Updates hourly, no TradingView paid plan needed.</footer>
+
+<script>
+"use strict";
+/* Firebase web config is public by design; Firestore rules are the
+   security boundary. Same project as IQ Terminal (shared user approvals). */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyASVQ5coG-ajqcBN1sit0lxFb9CetS8gzs",
+  authDomain: "iq-terminal.firebaseapp.com",
+  projectId: "iq-terminal",
+  storageBucket: "iq-terminal.firebasestorage.app",
+  messagingSenderId: "478440936248",
+  appId: "1:478440936248:web:b76eed49f656c85734a7cd",
+};
+const OWNER_EMAIL = "vkimny@gmail.com";
+const FIREBASE_SDK = "12.6.0";
+/* Google Identity Services web client (public ID). GIS returns an ID token
+   on this origin, exchanged via signInWithCredential — bypasses the
+   Firebase authDomain iframe/redirect handler. The deployed origin must be
+   in the OAuth client's Authorized JavaScript origins (Google Cloud). */
+const GOOGLE_CLIENT_ID = "478440936248-6o60nlk2hn93jrd248or8vilifl6nr2l.apps.googleusercontent.com";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
+  (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cleanText = (v, max) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
+function validPhotoUrl(u) {
+  try { const url = new URL(String(u || ""));
+    return url.protocol === "https:" && /(^|\.)googleusercontent\.com$/.test(url.hostname)
+      && !url.username && !url.password ? url.href : "";
+  } catch { return ""; }
+}
+function isOwnerEmail(email) { return String(email || "").toLowerCase() === OWNER_EMAIL; }
+/* Gate states: signed-out | loading | pending | approved | rejected | owner */
+function gateState(user, profile) {
+  if (!user) return "signed-out";
+  if (isOwnerEmail(user.email)) return "owner";
+  const st = profile && profile.status;
+  if (st === "approved") return "approved";
+  if (st === "rejected") return "rejected";
+  return "pending";
+}
+
+let fb = null, authUser = null, authProfile = null, authApproved = false;
+let unsubProfile = null, unsubAdmin = null, refreshTimer = null;
+let signInBusy = false, gisLoadPromise = null, gisInitialized = false;
+
+function authShow(state) {
+  const map = { loading: "#auth-loading", login: "#auth-login",
+                waiting: "#auth-waiting", rejected: "#auth-rejected" };
+  for (const id of Object.values(map))
+    $(id).classList.toggle("hidden", id !== map[state]);
+  $("#app").classList.add("hidden");
+}
+function authMsg(text, kind = "") {
+  const el = $("#auth-message"); el.textContent = text || "";
+  el.className = "msg" + (kind ? " " + kind : "");
+}
+function renderUserChip() {
+  const bar = $("#userbar");
+  if (!authUser) { bar.classList.add("hidden"); return; }
+  bar.classList.remove("hidden");
+  $("#user-name").textContent = authUser.displayName || authUser.email || "";
+  const av = $("#user-avatar"), photo = validPhotoUrl(authUser.photoURL);
+  if (photo) { av.src = photo; av.classList.remove("hidden"); }
+  else { av.removeAttribute("src"); av.classList.add("hidden"); }
+}
+
+/* ---------- Sikreto data rendering (approved only) ---------- */
+function cleanRow(r) {
+  if (!r || typeof r !== "object") return null;
+  const pair = cleanText(r.pair, 12).toUpperCase();
+  const gap = Number(r.gap);
+  const status = ["Near", "Far", "Between"].includes(r.status) ? r.status : "Between";
+  if (!/^[A-Z]{6}$/.test(pair) || !Number.isFinite(gap)) return null;
+  return { pair, gap: Math.trunc(gap), status };
+}
+function listHtml(rows) {
+  const clean = (Array.isArray(rows) ? rows : []).map(cleanRow).filter(Boolean).slice(0, 12);
+  if (!clean.length) return '<div class="empty">None</div>';
+  return "<table><tr><th>Pair</th><th>GAP</th><th>Status</th></tr>" +
+    clean.map((r) => `<tr><td><b>${esc(r.pair)}</b></td>` +
+      `<td class="gap">${r.gap > 0 ? "+" : ""}${r.gap}</td>` +
+      `<td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td></tr>`).join("") +
+    "</table>";
+}
+function renderData(d) {
+  const buy = Array.isArray(d.buy) ? d.buy : [];
+  const sell = Array.isArray(d.sell) ? d.sell : [];
+  $("#buyTitle").textContent = `BUY (${buy.map(cleanRow).filter(Boolean).length})`;
+  $("#sellTitle").textContent = `SELL (${sell.map(cleanRow).filter(Boolean).length})`;
+  $("#buy").innerHTML = listHtml(buy);
+  $("#sell").innerHTML = listHtml(sell);
+  const when = new Date(d.updatedAt);
+  const upd = $("#updated");
+  if (Number.isFinite(when.getTime())) {
+    upd.textContent = "Updated " +
+      when.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    if (Date.now() - when.getTime() > 90 * 60 * 1000) {
+      const badge = document.createElement("span");
+      badge.className = "stale"; badge.textContent = "STALE";
+      upd.appendChild(badge);
+    }
+  } else {
+    upd.textContent = "Updated time unknown";
+  }
+  const ccys = (Array.isArray(d.currencies) ? d.currencies : []).slice(0, 16);
+  $("#ccy").innerHTML = ccys.length
+    ? "<table><tr><th>Currency</th><th>D1</th><th>H4</th><th>H1</th><th>SCORE</th><th>ADV</th></tr>" +
+      ccys.map((c) => {
+        const score = c && c.score === null ? "i"
+          : Number.isFinite(Number(c && c.score)) ? String(Math.trunc(Number(c.score))) : "i";
+        const adv = c && c.adv && Number.isFinite(Number(c.adv.score))
+          ? String(Math.trunc(Number(c.adv.score))) : "—";
+        const cls = Number(score) > 0 ? "pos" : Number(score) < 0 ? "neg" : "";
+        return `<tr><td><b>${esc(cleanText(c && c.ccy, 8))}</b></td>` +
+          `<td>${esc(cleanText(c && c.d1, 12))}</td><td>${esc(cleanText(c && c.h4, 12))}</td>` +
+          `<td>${esc(cleanText(c && c.h1, 12))}</td>` +
+          `<td class="${cls}"><b>${esc(score)}</b></td><td>${esc(adv)}</td></tr>`;
+      }).join("") + "</table>"
+    : '<div class="empty">No currency data yet.</div>';
+}
+async function loadSikreto() {
+  if (!fb || !authApproved) return;
+  try {
+    const snap = await fb.getDoc(fb.doc(fb.db, "sikreto", "latest"));
+    if (!authApproved) return;               // revoked while loading
+    if (!snap.exists()) {
+      $("#updated").textContent = "No data yet — first hourly update pending";
+      $("#buy").innerHTML = $("#sell").innerHTML = '<div class="empty">None yet</div>';
+      $("#buyTitle").textContent = "BUY (0)"; $("#sellTitle").textContent = "SELL (0)";
+      $("#ccy").innerHTML = '<div class="empty">No currency data yet.</div>';
+      return;
+    }
+    renderData(snap.data() || {});
+  } catch (e) {
+    $("#updated").textContent = "Could not load Sikreto data (" +
+      (e.code || e.message || "error") + ").";
+  }
+}
+
+/* ---------- Admin (owner only) ---------- */
+function startAdminListener() {
+  if (unsubAdmin || !fb) return;
+  unsubAdmin = fb.onSnapshot(fb.collection(fb.db, "users"), (snap) => {
+    const order = { pending: 0, approved: 1, rejected: 2 };
+    const users = snap.docs.map((d) => ({ uid: d.id, ...d.data() }))
+      .sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3) ||
+                      (a.createdAt || 0) - (b.createdAt || 0));
+    $("#admin-users").innerHTML = users.length ? users.map((u) => {
+      const status = ["pending", "approved", "rejected"].includes(u.status) ? u.status : "pending";
+      const photo = validPhotoUrl(u.photo);
+      const uid = /^[A-Za-z0-9_-]{1,128}$/.test(u.uid || "") ? u.uid : "";
+      const owner = isOwnerEmail(u.email);
+      return `<div class="admin-row">
+        ${photo ? `<img src="${esc(photo)}" alt="" width="34" height="34" referrerpolicy="no-referrer">` : ""}
+        <div class="admin-who"><b>${esc(cleanText(u.name, 200) || "—")}${owner ? " 👑" : ""}</b><span>${esc(cleanText(u.email, 200))}</span></div>
+        <span class="status-chip ${status}">${status}</span>
+        <span class="admin-actions">
+          ${uid && !owner && status !== "approved" ? `<button type="button" class="primary" data-admin="approved" data-uid="${esc(uid)}" data-email="${esc(cleanText(u.email, 200))}">Approve</button>` : ""}
+          ${uid && !owner && status === "pending" ? `<button type="button" class="danger" data-admin="rejected" data-uid="${esc(uid)}" data-email="${esc(cleanText(u.email, 200))}">Reject</button>` : ""}
+          ${uid && !owner && status === "approved" ? `<button type="button" data-admin="rejected" data-uid="${esc(uid)}" data-email="${esc(cleanText(u.email, 200))}">Revoke</button>` : ""}
+        </span></div>`;
+    }).join("") : '<div class="empty">No users yet.</div>';
+    $("#admin-users").querySelectorAll("[data-admin]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (!["approved", "rejected"].includes(b.dataset.admin) ||
+            !/^[A-Za-z0-9_-]{1,128}$/.test(b.dataset.uid || "") ||
+            isOwnerEmail(b.dataset.email)) return;   // never demote owner
+        b.disabled = true;
+        const msgEl = $("#admin-message");
+        try {
+          await fb.updateDoc(fb.doc(fb.db, "users", b.dataset.uid),
+            { status: b.dataset.admin, decidedAt: Date.now(), decidedBy: authUser.email });
+          msgEl.textContent = "Updated."; msgEl.className = "msg success";
+        } catch (e) {
+          msgEl.textContent = "Update failed: " + (e.code || e.message);
+          msgEl.className = "msg error"; b.disabled = false;
+        }
+      }));
+  }, (e) => {
+    const msgEl = $("#admin-message");
+    msgEl.textContent = "User list failed: " + (e.code || e.message) +
+      " — check Firestore rules are deployed.";
+    msgEl.className = "msg error";
+  });
+}
+
+/* ---------- Gate flow ---------- */
+function enterApproved() {
+  authApproved = true;
+  for (const id of ["#auth-loading", "#auth-login", "#auth-waiting", "#auth-rejected"])
+    $(id).classList.add("hidden");
+  $("#app").classList.remove("hidden");
+  renderUserChip();
+  const owner = gateState(authUser, authProfile) === "owner";
+  $("#admin-panel").classList.toggle("hidden", !owner);
+  if (owner) startAdminListener();
+  loadSikreto();
+  clearInterval(refreshTimer);
+  refreshTimer = setInterval(loadSikreto, 5 * 60 * 1000);
+}
+function leaveApproved(state) {
+  authApproved = false;
+  clearInterval(refreshTimer); refreshTimer = null;
+  if (unsubAdmin) { unsubAdmin(); unsubAdmin = null; }
+  $("#admin-panel").classList.add("hidden");
+  $("#admin-users").innerHTML = "";           // no user list left in DOM
+  $("#buy").innerHTML = $("#sell").innerHTML = $("#ccy").innerHTML = "";
+  $("#updated").textContent = "Private — approved friends only";
+  if (state === "waiting" || state === "rejected") {
+    const who = `${authUser?.displayName || ""} ${authUser?.email ? "(" + authUser.email + ")" : ""}`.trim();
+    $("#auth-" + state + "-who").textContent = who;
+  }
+  authShow(state);
+  renderUserChip();
+}
+async function ensureProfile(user) {
+  const ref = fb.doc(fb.db, "users", user.uid);
+  const snap = await fb.getDoc(ref);
+  const base = { email: cleanText(user.email, 200), name: cleanText(user.displayName, 200),
+                 photo: validPhotoUrl(user.photoURL), lastSeen: Date.now() };
+  if (!snap.exists()) {
+    const owner = isOwnerEmail(user.email);
+    await fb.setDoc(ref, { ...base, status: owner ? "approved" : "pending",
+      role: owner ? "owner" : "user", createdAt: Date.now() });
+  } else {
+    await fb.updateDoc(ref, base).catch(() => {});   // refresh; status untouched
+  }
+  return ref;
+}
+
+/* ---------- Google Identity Services sign-in ---------- */
+function loadGis() {
+  if (window.google?.accounts?.id) return Promise.resolve();
+  if (gisLoadPromise) return gisLoadPromise;
+  gisLoadPromise = new Promise((resolve, reject) => {
+    const el = document.createElement("script");
+    el.src = "https://accounts.google.com/gsi/client";
+    el.async = true; el.defer = true;
+    el.onload = () => window.google?.accounts?.id
+      ? resolve() : reject(new Error("Google sign-in library did not initialise"));
+    el.onerror = () => { gisLoadPromise = null;
+      reject(new Error("Could not load Google sign-in library (network/blocked)")); };
+    document.head.appendChild(el);
+  });
+  return gisLoadPromise;
+}
+async function handleGoogleCredential(response) {
+  if (signInBusy) return;
+  const idToken = response?.credential;
+  if (!idToken) { authMsg("Sign-in failed: Google returned no credential.", "error"); return; }
+  if (!fb) { authMsg("Sign-in failed: Firebase not ready yet — tap Retry connection.", "error"); return; }
+  signInBusy = true;
+  authMsg("Signing in…");
+  try {
+    await fb.setPersistence(fb.auth, fb.browserLocalPersistence).catch(() => {});
+    const credential = fb.GoogleAuthProvider.credential(idToken);
+    await fb.signInWithCredential(fb.auth, credential);
+    authMsg("");   // onAuthStateChanged takes over (approval gate)
+  } catch (e) {
+    authMsg("Sign-in failed: " + (e.code || "auth/error") +
+      (e.message ? " — " + e.message : ""), "error");
+  } finally { signInBusy = false; }
+}
+async function initGisButton() {
+  const wrap = $("#google-signin");
+  if (!wrap || !fb) return;
+  try {
+    await loadGis();
+    if (!gisInitialized) {
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID, callback: handleGoogleCredential,
+        auto_select: false, ux_mode: "popup",
+      });
+      gisInitialized = true;
+    }
+    const width = Math.max(240, Math.min(400, Math.floor(wrap.clientWidth) || 320));
+    wrap.innerHTML = "";
+    window.google.accounts.id.renderButton(wrap, {
+      type: "standard", theme: "filled_black", size: "large",
+      text: "signin_with", shape: "rectangular", logo_alignment: "left", width,
+    });
+  } catch (e) {
+    wrap.innerHTML = "";
+    authMsg("Google sign-in unavailable: " + (e.message || e) +
+      ". If this says the origin is not allowed, add this site's origin" +
+      " to the OAuth client's Authorized JavaScript origins in Google Cloud Console.", "error");
+    $("#auth-retry").classList.remove("hidden");
+  }
+}
+async function initAuth() {
+  authShow("loading"); authMsg(""); $("#auth-retry").classList.add("hidden");
+  try {
+    const [appMod, authMod, fsMod] = await Promise.all([
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK}/firebase-app.js`),
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK}/firebase-auth.js`),
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK}/firebase-firestore.js`),
+    ]);
+    const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(FIREBASE_CONFIG);
+    fb = { auth: authMod.getAuth(app), db: fsMod.getFirestore(app), ...authMod, ...fsMod };
+    await fb.setPersistence(fb.auth, fb.browserLocalPersistence).catch(() => {});
+    fb.onAuthStateChanged(fb.auth, async (user) => {
+      if (unsubProfile) { unsubProfile(); unsubProfile = null; }
+      authUser = user; authProfile = null;
+      if (!user) {
+        leaveApproved("login");
+        initGisButton();
+        return;
+      }
+      authShow("loading");
+      try {
+        const ref = await ensureProfile(user);
+        unsubProfile = fb.onSnapshot(ref, (snap) => {
+          authProfile = snap.exists() ? snap.data() : null;
+          const st = gateState(authUser, authProfile);
+          if (st === "approved" || st === "owner") {
+            if (!authApproved) enterApproved(); else renderUserChip();
+          } else {
+            leaveApproved(st === "rejected" ? "rejected" : "waiting");
+          }
+        }, (e) => {
+          authShow("login");
+          authMsg("Could not read your access status (" + (e.code || e.message) +
+            "). Firestore rules may not be deployed yet.", "error");
+          $("#auth-retry").classList.remove("hidden");
+        });
+      } catch (e) {
+        authShow("login");
+        authMsg("Sign-in worked but access check failed (" + (e.code || e.message) +
+          "). Firestore rules may not be deployed yet.", "error");
+        $("#auth-retry").classList.remove("hidden");
+      }
+    });
+  } catch (e) {
+    fb = null;
+    authShow("login");
+    authMsg("Could not load sign-in (network?). Check connection and retry — Sikreto stays hidden.", "error");
+    $("#auth-retry").classList.remove("hidden");
+  }
+}
+async function signOut() {
+  authApproved = false;
+  window.google?.accounts?.id?.disableAutoSelect?.();
+  if (fb) await fb.signOut(fb.auth).catch(() => {});
+  else leaveApproved("login");
+}
+document.querySelectorAll(".auth-signout").forEach((b) =>
+  b.addEventListener("click", signOut));
+$("#auth-retry").addEventListener("click", initAuth);
+let gisResizeTimer = null;
+window.addEventListener("resize", () => {
+  if (!fb || authUser || $("#auth-login").classList.contains("hidden")) return;
+  clearTimeout(gisResizeTimer);
+  gisResizeTimer = setTimeout(initGisButton, 250);
+});
+initAuth();
+</script>
+</body>
+</html>
