@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://www.gstatic.com https://accounts.google.com; style-src 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com https://www.gstatic.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://www.gstatic.com https://accounts.google.com; style-src 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com https://www.gstatic.com https://api.ipify.org https://api64.ipify.org; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
 <title>FX Scoring — private</title>
 <style>
   :root{color-scheme:dark;--bg:#0b0e11;--card:#151a1f;--line:#262d34;--txt:#e8ecef;--mut:#8b96a1;--grn:#22c55e;--red:#ef4444;--gold:#d4af37}
@@ -105,6 +105,9 @@
   .status-chip.pending{color:var(--gold);border-color:var(--gold)}
   .status-chip.approved{color:var(--grn);border-color:var(--grn)}
   .status-chip.rejected{color:var(--red);border-color:var(--red)}
+  .status-chip.blocked{color:#fff;background:var(--red);border-color:var(--red)}
+  .admin-ip{font-size:12px;color:var(--mut);word-break:break-all}
+  .admin-ip b{color:var(--txt);font-weight:600}
   .admin-actions{display:flex;gap:6px}
   .spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--gold);border-radius:50%;margin:18px auto;animation:sp 1s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
@@ -221,9 +224,9 @@
     <button type="button" class="auth-signout">Sign out</button>
   </section>
   <section class="card gate hidden" id="auth-rejected">
-    <h2>Access not approved</h2>
+    <h2 id="auth-rejected-title">Access not approved</h2>
     <p id="auth-rejected-who"></p>
-    <p>Ask the owner if you think this is a mistake.</p>
+    <p id="auth-rejected-note">Ask the owner if you think this is a mistake.</p>
     <button type="button" class="auth-signout">Sign out</button>
   </section>
 
@@ -326,6 +329,7 @@ function gateState(user, profile) {
   if (isOwnerEmail(user.email)) return "owner";
   const st = profile && profile.status;
   if (st === "approved") return "approved";
+  if (st === "blocked") return "blocked";
   if (st === "rejected") return "rejected";
   return "pending";
 }
@@ -522,27 +526,145 @@ function leaveApproved(state) {
   $("#admin-users").innerHTML = "";           // no user list left in DOM
   $("#pairs-board").innerHTML = $("#board-counts").innerHTML = $("#ccy").innerHTML = "";
   ($("#updated")||{}).textContent = "Private — approved friends only";
-  if (state === "waiting" || state === "rejected") {
+  if (state === "waiting" || state === "rejected" || state === "blocked") {
     const who = `${authUser?.displayName || ""} ${authUser?.email ? "(" + authUser.email + ")" : ""}`.trim();
-    $("#auth-" + state + "-who").textContent = who;
+    $("#auth-" + (state === "waiting" ? "waiting" : "rejected") + "-who").textContent = who;
+    if (state !== "waiting") {
+      $("#auth-rejected-title").textContent =
+        state === "blocked" ? "Access blocked" : "Access not approved";
+      $("#auth-rejected-note").textContent = state === "blocked"
+        ? "Your account is blocked. Ask the owner if you think this is a mistake."
+        : "Ask the owner if you think this is a mistake.";
+    }
+    state = state === "waiting" ? "waiting" : "rejected";
   }
+  if (state === "login") { try { localStorage.removeItem("fx-admin-cache"); } catch {} }
   authShow(state);
   renderUserChip();
 }
+/* Public IP for owner approvals only. Best-effort, short timeout,
+   never blocks sign-in; "unknown" if the lookup fails. */
+let ipPromise = null;
+function fetchPublicIp() {
+  if (ipPromise) return ipPromise;
+  ipPromise = (async () => {
+    for (const url of ["https://api64.ipify.org?format=json",
+                       "https://api.ipify.org?format=json"]) {
+      try {
+        const ctl = new AbortController();
+        const t = setTimeout(() => ctl.abort(), 1500);
+        const r = await fetch(url, { signal: ctl.signal });
+        clearTimeout(t);
+        if (!r.ok) continue;
+        const ip = cleanText((await r.json()).ip, 64).trim();
+        if (/^[0-9a-fA-F:.]+$/.test(ip)) return ip;
+      } catch {}
+    }
+    return "unknown";
+  })();
+  return ipPromise;
+}
 async function ensureProfile(user) {
   const ref = fb.doc(fb.db, "users", user.uid);
-  const snap = await fb.getDoc(ref);
+  const [snap, ip] = await Promise.all([fb.getDoc(ref), fetchPublicIp()]);
+  const now = Date.now();
   const base = { email: cleanText(user.email, 200), name: cleanText(user.displayName, 200),
-                 photo: validPhotoUrl(user.photoURL), lastSeen: Date.now() };
+                 photo: validPhotoUrl(user.photoURL), lastSeen: now };
+  const prev = snap.exists() ? (snap.data() || {}) : {};
+  const hist = (Array.isArray(prev.ipHistory) ? prev.ipHistory : [])
+    .filter((h) => h && typeof h.ip === "string").slice(-9);
+  if (ip !== "unknown" && hist[hist.length - 1]?.ip !== ip)
+    hist.push({ ip, at: now });
+  const withIp = { ...base, lastIp: ip, ipHistory: hist };
   if (!snap.exists()) {
     const owner = isOwnerEmail(user.email);
-    await fb.setDoc(ref, { ...base, status: owner ? "approved" : "pending",
-      role: owner ? "owner" : "user", createdAt: Date.now() });
+    const doc = { status: owner ? "approved" : "pending",
+      role: owner ? "owner" : "user", createdAt: now };
+    /* Fall back without IP fields if live rules predate them. */
+    await fb.setDoc(ref, { ...withIp, ...doc })
+      .catch(() => fb.setDoc(ref, { ...base, ...doc }));
   } else {
-    await fb.updateDoc(ref, base).catch(() => {});   // refresh; status untouched
+    await fb.updateDoc(ref, withIp)
+      .catch(() => fb.updateDoc(ref, base).catch(() => {}));
   }
   return ref;
 }
+
+/* ---------- Owner approvals (settings gear, owner only) ----------
+   Fast load: cached list renders instantly, a one-shot getDocs runs
+   immediately in parallel with data load, then onSnapshot keeps it live.
+   IPs are shown here only — never on the public/approved screens. */
+let adminUsers = [];
+try { adminUsers = JSON.parse(localStorage.getItem("fx-admin-cache") || "[]"); } catch {}
+function adminMsg(text, kind = "") {
+  const el = $("#admin-message"); if (!el) return;
+  el.textContent = text || ""; el.className = "msg" + (kind ? " " + kind : "");
+}
+function renderAdmin() {
+  const box = $("#admin-users"); if (!box) return;
+  if (!adminUsers.length) { box.innerHTML = '<div class="empty">Loading users…</div>'; return; }
+  const order = { pending: 0, blocked: 1, approved: 2, rejected: 3 };
+  const list = [...adminUsers].sort((a, b) =>
+    (order[a.status] ?? 4) - (order[b.status] ?? 4) ||
+    String(a.email || "").localeCompare(String(b.email || "")));
+  box.innerHTML = list.map((u) => {
+    const st = ["pending","approved","rejected","blocked"].includes(u.status) ? u.status : "pending";
+    const photo = validPhotoUrl(u.photo);
+    const seen = u.lastSeen ? new Date(u.lastSeen).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—";
+    const hist = (Array.isArray(u.ipHistory) ? u.ipHistory : [])
+      .filter((h) => h && typeof h.ip === "string").slice(-5)
+      .map((h) => esc(cleanText(h.ip, 64))).join(", ");
+    const isOwn = isOwnerEmail(u.email);
+    const btn = (action, label, cls = "") =>
+      `<button type="button" class="${cls}" data-uid="${esc(u.uid)}" data-action="${action}">${label}</button>`;
+    const actions = isOwn ? '<span class="admin-ip">Owner</span>'
+      : (st !== "approved" ? btn("approved", st === "blocked" ? "Unblock / Approve" : "Approve", "primary") : "")
+        + (st !== "rejected" ? btn("rejected", "Reject") : "")
+        + (st !== "blocked" ? btn("blocked", "Block", "danger") : "");
+    return `<div class="admin-row">` +
+      (photo ? `<img src="${esc(photo)}" width="34" height="34" alt="" referrerpolicy="no-referrer">` : "") +
+      `<div class="admin-who"><b>${esc(cleanText(u.name, 200) || "—")}</b>` +
+      `<span>${esc(cleanText(u.email, 200))}</span>` +
+      `<span class="admin-ip">IP: <b>${esc(cleanText(u.lastIp, 64) || "unknown")}</b>` +
+      (hist ? ` · history: ${hist}` : "") + `</span>` +
+      `<span class="admin-ip">Last seen: ${esc(seen)}</span></div>` +
+      `<span class="status-chip ${st}">${st}</span>` +
+      `<div class="admin-actions">${actions}</div></div>`;
+  }).join("");
+  try { localStorage.setItem("fx-admin-cache", JSON.stringify(adminUsers.slice(0, 100))); } catch {}
+}
+function applyAdminSnap(snap) {
+  adminUsers = snap.docs.map((d) => ({ uid: d.id, ...(d.data() || {}) }));
+  renderAdmin();
+}
+function startAdminListener() {
+  if (!fb || unsubAdmin) { renderAdmin(); return; }
+  renderAdmin();                              // instant from cache
+  const col = fb.collection(fb.db, "users");
+  fb.getDocs(col).then(applyAdminSnap)        // immediate one-shot
+    .catch((e) => adminMsg("Could not load approvals (" + (e.code || e.message) + ").", "error"));
+  unsubAdmin = fb.onSnapshot(col, applyAdminSnap,
+    (e) => adminMsg("Approvals live update failed (" + (e.code || e.message) + ").", "error"));
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest?.("#admin-users button[data-action]");
+  if (!b || !fb || !isOwnerEmail(authUser?.email)) return;
+  const { uid, action } = b.dataset;
+  if (!uid || !["approved","rejected","blocked"].includes(action)) return;
+  b.disabled = true; adminMsg("");
+  const prev = adminUsers;
+  adminUsers = adminUsers.map((u) => u.uid === uid ? { ...u, status: action } : u);
+  renderAdmin();                              // optimistic
+  try {
+    await fb.updateDoc(fb.doc(fb.db, "users", uid),
+      { status: action, decidedAt: Date.now(), decidedBy: OWNER_EMAIL });
+    adminMsg("Saved: " + action + ".", "success");
+  } catch (err) {
+    adminUsers = prev; renderAdmin();
+    adminMsg("Could not save " + action + " (" + (err.code || err.message) +
+      "). If this is Block, the updated Firestore rules may not be deployed yet.", "error");
+  }
+});
 
 /* ---------- Google Identity Services sign-in ---------- */
 function loadGis() {
@@ -623,6 +745,9 @@ async function initAuth() {
         return;
       }
       authShow("loading");
+      if (!isOwnerEmail(user.email)) { adminUsers = []; try { localStorage.removeItem("fx-admin-cache"); } catch {} }
+      fetchPublicIp();                       // warm IP lookup in parallel
+      if (isOwnerEmail(user.email)) startAdminListener();  // preload approvals fast
       try {
         const ref = await ensureProfile(user);
         unsubProfile = fb.onSnapshot(ref, (snap) => {
@@ -631,7 +756,7 @@ async function initAuth() {
           if (st === "approved" || st === "owner") {
             if (!authApproved) enterApproved(); else renderUserChip();
           } else {
-            leaveApproved(st === "rejected" ? "rejected" : "waiting");
+            leaveApproved(st === "rejected" || st === "blocked" ? st : "waiting");
           }
         }, (e) => {
           authShow("login");
@@ -680,7 +805,7 @@ $("#refresh-btn").addEventListener("click", async (e) => {
 $("#settings-btn").addEventListener("click", () => {
   const panel = $("#admin-panel");
   panel.classList.toggle("hidden");
-  if (!panel.classList.contains("hidden")) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (!panel.classList.contains("hidden")) { startAdminListener(); panel.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
 });
 
 /* ---------- Session map (top) ----------
