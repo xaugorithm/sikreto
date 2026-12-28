@@ -145,17 +145,18 @@
     width:13px;height:13px;border-radius:50%;background:#20d68f}
   .sess-rows{position:relative;z-index:2;display:flex;flex-direction:column;gap:7px}
   .sess-row{position:relative;height:34px}
-  .sess-track{position:absolute;inset:5px 0;background:rgba(255,255,255,.045);border-radius:9px}
+  /* One box per session only: the segment IS the pill. No track, no inner box. */
+  .sess-track{display:none}
   .sess-seg{position:absolute;top:5px;bottom:5px;border-radius:9px;
-    background:rgba(16,20,24,.78);border:1px solid rgba(160,172,184,.45)}
-  .sess-row.is-open .sess-seg{background:rgba(32,214,143,.82);border-color:#20d68f}
+    background:rgba(13,17,21,.55);border:1px solid rgba(160,172,184,.4)}
+  .sess-row.is-open .sess-seg{background:rgba(32,214,143,.85);border-color:rgba(32,214,143,.9)}
   .sess-pill{position:absolute;top:50%;transform:translate(-50%,-50%);z-index:2;white-space:nowrap;
-    font-size:12px;font-weight:800;letter-spacing:.4px;color:#eef3f6;
-    background:rgba(13,17,21,.82);border:1px solid rgba(160,172,184,.5);
-    padding:5px 10px;border-radius:9px}
+    font-size:12px;font-weight:800;letter-spacing:.4px;color:#f2f6f9;
+    background:transparent;border:none;padding:0;border-radius:0;
+    text-shadow:0 1px 3px rgba(0,0,0,.65)}
   .sess-pill time{font-weight:500;margin-left:6px;font-variant-numeric:tabular-nums}
-  .sess-row.is-open .sess-pill{background:#20d68f;border-color:#20d68f;color:#06281a}
-  @media(max-width:640px){.session-title b{font-size:17px}.sess-pill{font-size:11px;padding:4px 7px}
+  .sess-row.is-open .sess-pill{background:transparent;border:none;color:#06281a;text-shadow:none}
+  @media(max-width:640px){.session-title b{font-size:17px}.sess-pill{font-size:11px;padding:0}
     .ruler span{font-size:9px;padding:2px 3px}.session-next{font-size:11px}}
 
 </style>
