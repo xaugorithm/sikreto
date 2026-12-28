@@ -34,8 +34,15 @@
   .board-head h2{margin-bottom:2px}
   .board-counts{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
   .board-counts .bc-buy{color:var(--grn)}.board-counts .bc-sell{color:var(--red)}
+  .board-counts .bc-neutral{color:var(--mut)}
   .board-counts .bc-sep{color:var(--mut);font-weight:400;margin:0 6px}
-  .pairs-board{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:10px}
+  .pairs-section{margin-top:16px}
+  .pairs-section:first-child{margin-top:10px}
+  .pairs-section h3{margin:0;font-size:16px;letter-spacing:.6px}
+  .pairs-section.is-buy h3{color:var(--grn)}
+  .pairs-section.is-sell h3{color:var(--red)}
+  .pairs-section.is-neutral h3{color:var(--mut)}
+  .pairs-board{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:8px}
   @media(max-width:900px){.pairs-board{grid-template-columns:repeat(5,1fr)}}
   @media(max-width:640px){.pairs-board{grid-template-columns:repeat(3,1fr);gap:6px}}
   .pair-cell{display:flex;flex-direction:column;align-items:center;gap:1px;
@@ -52,6 +59,8 @@
     background:rgba(34,197,94,.07)}
   .pair-cell.is-sell{color:var(--red);border-color:rgba(239,68,68,.55);
     background:rgba(239,68,68,.07)}
+  .pair-cell.is-neutral{color:var(--mut);border-color:var(--line);
+    background:#10151a}
   .pair-cell.is-conflict .pair-gap{color:var(--gold)}
   .pair-cell.is-far{opacity:.5}
   .pair-cell.is-near.is-buy{border-color:var(--grn);
@@ -170,7 +179,7 @@
           <h2>Pairs board</h2>
           <div class="board-actions"><div class="board-counts" id="board-counts"></div></div>
         </div>
-        <div class="pairs-board" id="pairs-board"></div>
+        <div id="pairs-board"></div>
       </section>
       <section class="card full hidden" id="admin-panel">
         <h2>Settings — friend approvals</h2>
@@ -303,14 +312,18 @@ function buildBoardRows(d) {
 }
 function renderBoard(d) {
   const rows = buildBoardRows(d);
-  const nBuy = rows.filter((r) => r.gap !== null && r.gap >= 6).length;
-  const nSell = rows.filter((r) => r.gap !== null && r.gap <= -6).length;
+  const buy = rows.filter((r) => r.gap !== null && r.gap >= 6)
+    .sort((a, b) => b.gap - a.gap || a.pair.localeCompare(b.pair));
+  const sell = rows.filter((r) => r.gap !== null && r.gap <= -6)
+    .sort((a, b) => a.gap - b.gap || a.pair.localeCompare(b.pair));
+  const neutral = rows.filter((r) => r.gap === null || (r.gap > -6 && r.gap < 6));
   $("#board-counts").innerHTML =
-    `<span class="bc-buy">BUY (${nBuy})</span><span class="bc-sep">·</span>` +
-    `<span class="bc-sell">SELL (${nSell})</span>`;
-  $("#pairs-board").innerHTML = rows.map((r) => {
-    const cls = ["pair-cell",
-      r.gap === null ? "is-conflict" : r.gap >= 6 ? "is-buy" : r.gap <= -6 ? "is-sell" : "",
+    `<span class="bc-buy">BUY (${buy.length})</span><span class="bc-sep">·</span>` +
+    `<span class="bc-sell">SELL (${sell.length})</span><span class="bc-sep">·</span>` +
+    `<span class="bc-neutral">NEUTRAL (${neutral.length})</span>`;
+  const tile = (r, kind) => {
+    const cls = ["pair-cell", kind,
+      r.gap === null ? "is-conflict" : "",
       r.status === "Near" ? "is-near" : r.status === "Far" ? "is-far" : ""]
       .filter(Boolean).join(" ");
     const gapText = r.gap === null ? "i" : (r.gap > 0 ? "+" : "") + r.gap;
@@ -318,7 +331,16 @@ function renderBoard(d) {
       `<span class="pair-top"><span class="pair-name">${esc(r.pair)}</span>` +
       `<span class="pair-gap">${esc(gapText)}</span></span>` +
       `<span class="pair-status">${esc(r.status || "—")}</span></div>`;
-  }).join("");
+  };
+  const section = (label, kind, list) =>
+    `<div class="pairs-section ${kind}"><h3>${label} (${list.length})</h3>` +
+    (list.length
+      ? `<div class="pairs-board">${list.map((r) => tile(r, kind)).join("")}</div>`
+      : '<div class="empty">None</div>') + "</div>";
+  $("#pairs-board").innerHTML =
+    section("BUY", "is-buy", buy) +
+    section("SELL", "is-sell", sell) +
+    section("NEUTRAL", "is-neutral", neutral);
 }
 let lastUpdatedHHMM = "";
 function renderData(d) {
