@@ -119,6 +119,45 @@
   .score-fill.neg{right:50%;background:var(--red)}
   .score-fill.conflict{left:calc(50% - 4px);width:8px;background:var(--gold)}
   @media(max-width:640px){.score-bar{width:64px}h1{font-size:26px}}
+
+  /* Session map (top) */
+  .session-card{padding:12px 12px 10px;background:#171d23}
+  .session-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  .session-title{font-size:13px;letter-spacing:2px;color:var(--mut);font-weight:700}
+  .session-title b{color:var(--gold);font-size:20px;letter-spacing:1px;margin-left:6px}
+  .session-next{color:var(--mut);font-size:12px;letter-spacing:.4px;white-space:nowrap}
+  .session-next b{color:var(--txt);font-weight:600}
+  .session-map{position:relative;border:1px solid #2c353f;border-radius:12px;overflow:hidden;
+    background:linear-gradient(180deg,#232c35,#1b222a);padding:30px 8px 8px}
+  .session-map svg.world{position:absolute;inset:0;width:100%;height:100%;opacity:.5}
+  .session-map svg.world path{fill:#46545f}
+  .map-region{position:absolute;font-size:8px;letter-spacing:2px;color:rgba(190,200,210,.38);z-index:1}
+  .map-ccy{position:absolute;font-size:10px;font-weight:700;color:rgba(200,208,216,.55);z-index:1;white-space:nowrap}
+  .map-ccy i{font-style:normal;color:rgba(212,175,55,.85)}
+  .ruler{position:absolute;top:6px;left:8px;right:8px;height:22px;z-index:3}
+  .ruler span{position:absolute;transform:translateX(-50%);background:rgba(10,13,16,.72);
+    color:#d7dee5;font-size:10px;font-weight:700;padding:2px 5px;border-radius:5px;white-space:nowrap}
+  .ruler span::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:5px;background:rgba(215,222,229,.6)}
+  .ruler span:first-child{transform:none}
+  .now-line{position:absolute;top:24px;bottom:6px;width:3px;margin-left:-1px;background:#20d68f;
+    border-radius:99px;z-index:4;box-shadow:0 0 8px rgba(32,214,143,.55)}
+  .now-line::before{content:"";position:absolute;top:-7px;left:50%;transform:translateX(-50%);
+    width:13px;height:13px;border-radius:50%;background:#20d68f}
+  .sess-rows{position:relative;z-index:2;display:flex;flex-direction:column;gap:7px}
+  .sess-row{position:relative;height:34px}
+  .sess-track{position:absolute;inset:5px 0;background:rgba(255,255,255,.045);border-radius:9px}
+  .sess-seg{position:absolute;top:5px;bottom:5px;border-radius:9px;
+    background:rgba(16,20,24,.78);border:1px solid rgba(160,172,184,.45)}
+  .sess-row.is-open .sess-seg{background:rgba(32,214,143,.82);border-color:#20d68f}
+  .sess-pill{position:absolute;top:50%;transform:translate(-50%,-50%);z-index:2;white-space:nowrap;
+    font-size:12px;font-weight:800;letter-spacing:.4px;color:#eef3f6;
+    background:rgba(13,17,21,.82);border:1px solid rgba(160,172,184,.5);
+    padding:5px 10px;border-radius:9px}
+  .sess-pill time{font-weight:500;margin-left:6px;font-variant-numeric:tabular-nums}
+  .sess-row.is-open .sess-pill{background:#20d68f;border-color:#20d68f;color:#06281a}
+  @media(max-width:640px){.session-title b{font-size:17px}.sess-pill{font-size:11px;padding:4px 7px}
+    .ruler span{font-size:9px;padding:2px 3px}.session-next{font-size:11px}}
+
 </style>
 </head>
 <body>
@@ -166,6 +205,42 @@
   <!-- Approved app -->
   <div id="app" class="hidden">
     <div class="grid">
+
+      <section class="card full session-card" id="session-card" aria-label="Trading sessions">
+        <div class="session-head">
+          <div class="session-title">SESSION<b id="session-now">—</b></div>
+          <div class="session-next" id="session-next"></div>
+        </div>
+        <div class="session-map">
+          <svg class="world" viewBox="0 0 1000 420" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M55 95 L150 55 L265 60 L310 105 L275 160 L215 175 L185 225 L150 205 L105 190 L60 150 Z"/>
+            <path d="M205 235 L265 225 L300 275 L275 365 L235 395 L215 320 L195 270 Z"/>
+            <path d="M455 150 L545 135 L585 185 L560 285 L515 345 L475 300 L450 220 Z"/>
+            <path d="M450 80 L540 55 L600 85 L565 130 L490 135 L450 115 Z"/>
+            <path d="M590 60 L790 45 L905 85 L880 155 L790 175 L745 235 L700 190 L625 165 L585 110 Z"/>
+            <path d="M790 255 L890 245 L925 300 L870 345 L800 325 L775 285 Z"/>
+          </svg>
+          <span class="map-region" style="left:4%;top:34%">NORTH AMERICA</span>
+          <span class="map-region" style="left:45%;top:30%">EUROPE</span>
+          <span class="map-region" style="left:76%;top:30%">ASIA</span>
+          <span class="map-region" style="left:47%;top:66%">AFRICA</span>
+          <span class="map-ccy" style="left:11%;top:24%"><i>$</i>CAD</span>
+          <span class="map-ccy" style="left:41%;top:22%"><i>£</i>GBP</span>
+          <span class="map-ccy" style="left:51%;top:22%"><i>€</i>EUR</span>
+          <span class="map-ccy" style="left:85%;top:52%"><i>¥</i>JPY</span>
+          <span class="map-ccy" style="left:5%;top:62%"><i>$</i>USD</span>
+          <span class="map-ccy" style="left:43%;bottom:3px"><i>₣</i>CHF</span>
+          <span class="map-ccy" style="right:5%;bottom:3px"><i>$</i>NZD</span>
+          <div class="ruler" aria-hidden="true">
+            <span style="left:0">12am</span><span style="left:12.5%">3am</span>
+            <span style="left:25%">6am</span><span style="left:37.5%">9am</span>
+            <span style="left:50%">12pm</span><span style="left:62.5%">3pm</span>
+            <span style="left:75%">6pm</span><span style="left:87.5%">9pm</span>
+          </div>
+          <div class="now-line" id="now-line"></div>
+          <div class="sess-rows" id="sess-rows"></div>
+        </div>
+      </section>
       <section class="card full" id="strength-card">
         <div class="board-head">
           <h2>Currency strength</h2>
@@ -582,6 +657,57 @@ $("#settings-btn").addEventListener("click", () => {
   panel.classList.toggle("hidden");
   if (!panel.classList.contains("hidden")) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
+
+/* ---------- Session map (top) ----------
+   Session hours in UTC (existing convention): Sydney 21–06, Asia/Tokyo
+   00–09, London 08–17, New York 13–22. Ruler + NOW line + bars are in the
+   viewer's local time; each pill shows that city's local time. */
+const SESSIONS = [
+  { name: "SYDNEY",   start: 21, dur: 9, tz: "Australia/Sydney" },
+  { name: "ASIA",     start: 0,  dur: 9, tz: "Asia/Tokyo" },
+  { name: "LONDON",   start: 8,  dur: 9, tz: "Europe/London" },
+  { name: "NEW YORK", start: 13, dur: 9, tz: "America/New_York" },
+];
+let sessionMinute = -1;
+function renderSessionMap(now = new Date()) {
+  const rowsEl = $("#sess-rows"); if (!rowsEl) return;
+  const utcMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const localMin = now.getHours() * 60 + now.getMinutes();
+  /* One primary session highlighted, like the reference: Sydney 21–00,
+     Asia 00–08, London 08–13, New York 13–21 (UTC). */
+  const primary = utcMin >= 21 * 60 ? "SYDNEY" : utcMin >= 13 * 60 ? "NEW YORK"
+    : utcMin >= 8 * 60 ? "LONDON" : "ASIA";
+  const isOpen = (x) => x.name === primary;
+  $("#session-now").textContent = primary;
+  let next = null, nextIn = Infinity;
+  for (const x of SESSIONS) {
+    const d = (x.start * 60 - utcMin + 1440) % 1440 || 1440;
+    if (d < nextIn) { nextIn = d; next = x; }
+  }
+  $("#session-next").innerHTML = next
+    ? `<b>${esc(next.name)}</b> opens ${Math.floor(nextIn / 60)}h ${String(nextIn % 60).padStart(2, "0")}m` : "";
+  const nl = $("#now-line");
+  if (nl) nl.style.left = `calc(8px + (100% - 16px) * ${localMin / 1440})`;
+  rowsEl.innerHTML = SESSIONS.map((x) => {
+    /* bar start converted UTC -> viewer local minutes */
+    const startLocal = ((x.start * 60 - now.getTimezoneOffset()) % 1440 + 1440) % 1440;
+    const endLocal = startLocal + x.dur * 60;
+    const segs = endLocal <= 1440
+      ? [[startLocal, endLocal]]
+      : [[startLocal, 1440], [0, endLocal - 1440]];
+    const main = segs.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a));
+    const pillAt = Math.min(84, Math.max(16, (main[0] + main[1]) / 2 / 1440 * 100));
+    const cityTime = now.toLocaleTimeString([], {
+      timeZone: x.tz, hour: "numeric", minute: "2-digit", hour12: true,
+    }).toLowerCase().replace(/\s/g, "");
+    return `<div class="sess-row${isOpen(x) ? " is-open" : ""}">` +
+      `<div class="sess-track"></div>` +
+      segs.map(([a, b]) =>
+        `<div class="sess-seg" style="left:${a / 1440 * 100}%;width:${(b - a) / 1440 * 100}%"></div>`).join("") +
+      `<div class="sess-pill" style="left:${pillAt}%">${esc(x.name)}<time>${esc(cityTime)}</time></div></div>`;
+  }).join("");
+}
+
 /* Countdown to next hourly update (job runs every 1h at :00:00 UTC, cron 0 * * * *). */
 let countdownReloadArmed = false;
 function tickCountdown() {
@@ -597,15 +723,11 @@ function tickCountdown() {
   if (el) el.textContent = `Next update in ${mm}:${ss} (hourly :00)`;
   const meta = $("#board-meta");
   if (meta) {
-    const h = now.getUTCHours();
-    const sessions = [];
-    if (h >= 21 || h < 6) sessions.push("Sydney");
-    if (h >= 0 && h < 9) sessions.push("Tokyo");
-    if (h >= 8 && h < 17) sessions.push("London");
-    if (h >= 13 && h < 22) sessions.push("New York");
-    meta.textContent = `Session: ${sessions.length ? sessions.join(" · ") : "Off-hours"} · Next update in ${Math.ceil(secs/60)} min (${mm}:${ss})` +
+    meta.textContent = `Next update in ${Math.ceil(secs/60)} min (${mm}:${ss})` +
       (lastUpdatedHHMM ? ` · Updated ${lastUpdatedHHMM}` : "");
   }
+  const minuteKey = now.getHours() * 60 + now.getMinutes();
+  if (minuteKey !== sessionMinute) { sessionMinute = minuteKey; renderSessionMap(now); }
   if (secs <= 1 && !countdownReloadArmed) {
     countdownReloadArmed = true;
     setTimeout(() => { countdownReloadArmed = false; if (authApproved) loadSikreto(); }, 60 * 1000);
