@@ -159,6 +159,30 @@
   @media(max-width:640px){.session-title b{font-size:17px}.sess-pill{font-size:11px;padding:0}
     .ruler span{font-size:9px;padding:2px 3px}.session-next{font-size:11px}}
 
+  /* Header: account name/avatar + settings + logout on the right of the title, same row */
+  .title-row{flex-wrap:nowrap}
+  .title-left{flex-wrap:nowrap;min-width:0;flex-shrink:1}
+  .title-left h1{white-space:nowrap}
+  .title-row .userbar{margin:0 0 0 auto;justify-content:flex-end;flex-shrink:0;gap:8px}
+  #user-name{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media(max-width:640px){
+    header{padding:10px 12px 8px}
+    .title-row{gap:8px}
+    .title-left{gap:8px}
+    .logo-sm{width:30px;height:30px}
+    h1{font-size:21px;letter-spacing:.5px}
+    .title-row .userbar{gap:6px;font-size:12px}
+    #user-avatar{width:24px;height:24px}
+    #user-name{max-width:78px}
+    .userbar .icon-btn{padding:6px}
+    .userbar .icon-btn svg{width:16px;height:16px}
+  }
+  @media(max-width:380px){
+    .logo-sm{width:26px;height:26px}
+    h1{font-size:19px}
+    #user-name{max-width:54px}
+  }
+
 </style>
 </head>
 <body>
