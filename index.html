@@ -363,7 +363,7 @@ async function loadSikreto() {
     const snap = await fb.getDoc(fb.doc(fb.db, "sikreto", "latest"));
     if (!authApproved) return;               // revoked while loading
     if (!snap.exists()) {
-      ($("#updated")||{}).textContent = "No data yet — first 30-minute update pending";
+      ($("#updated")||{}).textContent = "No data yet — first hourly update pending";
       $("#pairs-board").innerHTML = '<div class="empty">None yet</div>';
       $("#board-counts").textContent = "";
       $("#ccy").innerHTML = '<div class="empty">No currency data yet.</div>';
@@ -560,18 +560,19 @@ $("#settings-btn").addEventListener("click", () => {
   panel.classList.toggle("hidden");
   if (!panel.classList.contains("hidden")) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
-/* Countdown to next 30-minute update (job runs at :00/:30). */
+/* Countdown to next hourly update (job runs every 1h at :00:00 UTC, cron 0 * * * *). */
 let countdownReloadArmed = false;
 function tickCountdown() {
   const el = $("#countdown");
   const now = new Date();
   const next = new Date(now);
   next.setSeconds(0, 0);
-  next.setMinutes(now.getMinutes() + (30 - now.getMinutes() % 30));
+  next.setMinutes(0, 0, 0);
+  next.setHours(now.getHours() + 1);
   const secs = Math.max(0, Math.floor((next - now) / 1000));
   const mm = String(Math.floor(secs / 60)).padStart(2, "0");
   const ss = String(secs % 60).padStart(2, "0");
-  if (el) el.textContent = `Next update in ${mm}:${ss}`;
+  if (el) el.textContent = `Next update in ${mm}:${ss} (hourly :00)`;
   const meta = $("#board-meta");
   if (meta) {
     const h = now.getUTCHours();
